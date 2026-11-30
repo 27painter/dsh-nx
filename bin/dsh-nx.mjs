@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // dsh-nx: install / doctor / where / serve for Siemens NX.
 //
-// NX 12, 2406 and 2506 all work: the bridge is written for the oldest
+// NX 12, 2406, 2506 and 2512 all work: the bridge is written for the oldest
 // interpreter (NX 12's CPython 3.6.1) and shims forward, so a newer build runs
 // the same code with the shims inert. What differs per release is the
 // interpreter NX embeds -- 3.6 / 3.10 / 3.12 -- which is what `doctor` reports.
@@ -420,7 +420,7 @@ switch (cmd) {
   default:
     console.error(
       "usage: dsh-nx <install|doctor|where|serve|run-journal|bridge-start|bridge-stop|version>\n" +
-        "       dsh-nx run-journal <journal.py> [--workdir DIR] [--timeout SEC]\n" +
+        "       dsh-nx run-journal <journal.py> [--workdir|--cwd DIR] [--timeout SEC]\n" +
         "                         [--expect TOKEN]... [--fail-on REGEX]... [--log FILE]\n" +
         "                         [--allow-traceback] [--no-kill] [--kill-grace SEC]\n" +
         "                         [--json] [--quiet] [--print-command]",

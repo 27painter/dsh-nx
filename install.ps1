@@ -26,6 +26,34 @@ $PkgRoot = $PSScriptRoot
 
 function Say([string]$Message) { Write-Host "==> $Message" }
 
+function Invoke-NativeQuiet {
+    param(
+        [Parameter(Mandatory)][string]$FilePath,
+        [string[]]$ArgumentList = @()
+    )
+    # Windows PowerShell 5.1 turns native-command stderr into an ErrorRecord.
+    # Under $ErrorActionPreference = "Stop", redirecting with `2>$null` or
+    # `2>&1 | Out-Null` still terminates the script before $LASTEXITCODE is
+    # checked. Temporarily switching to "Continue" inside try/finally lets an
+    # expected non-zero probe (e.g. a fresh venv missing mcp/pydantic) return
+    # cleanly via $LASTEXITCODE, and lets a probe that writes warnings to stderr
+    # still deliver stdout.
+    $prev = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+        $global:LASTEXITCODE = 0
+        $stdout = & $FilePath @ArgumentList 2>$null
+        $code = $LASTEXITCODE
+        $lines = if ($null -eq $stdout) { @() } else { @($stdout) }
+        return [pscustomobject]@{
+            ExitCode = $code
+            Stdout   = $lines
+        }
+    } finally {
+        $ErrorActionPreference = $prev
+    }
+}
+
 $Upstream = Get-Content -LiteralPath (Join-Path $PkgRoot "lib\upstream.json") -Raw | ConvertFrom-Json
 if (-not $SkillRef) { $SkillRef = $Upstream.nxopenJournal.commit }
 
@@ -81,8 +109,8 @@ if (Test-Path -LiteralPath (Join-Path $SkillDest "SKILL.md")) {
 
 if (-not $Check -and (Test-Path -LiteralPath $VenvPy)) {
     Say "    installing mcp + pydantic into the venv (skipped when already importable)"
-    & $VenvPy -c "import mcp, pydantic" 2>$null
-    if ($LASTEXITCODE -ne 0) {
+    $importProbe = Invoke-NativeQuiet -FilePath $VenvPy -ArgumentList @("-c", "import mcp, pydantic")
+    if ($importProbe.ExitCode -ne 0) {
         & $VenvPy -m pip install --quiet --disable-pip-version-check "mcp>=2.2,<3" "pydantic>=2.12,<3"
         if ($LASTEXITCODE -ne 0) { throw "installing the sidecar dependencies failed" }
     }
@@ -96,9 +124,19 @@ $nxRoot = ""
 if (Test-Path -LiteralPath $probeScript) {
     $probePython = if (Test-Path -LiteralPath $VenvPy) { $VenvPy } else { $Python }
     try {
-        $probeJson = & $probePython $probeScript 2>$null | Select-Object -Last 1
-        if ($probeJson) { $nxRoot = ($probeJson | ConvertFrom-Json).root }
-    } catch { }
+        $probe = Invoke-NativeQuiet -FilePath $probePython -ArgumentList @($probeScript)
+        if ($probe.ExitCode -ne 0) {
+            Write-Host "    probe did not succeed (exit $($probe.ExitCode)); skipping NX_HOME detection"
+        } else {
+            $probeJson = $probe.Stdout | Select-Object -Last 1
+            if ($probeJson) {
+                $parsed = $probeJson | ConvertFrom-Json
+                if ($parsed.PSObject.Properties["root"]) { $nxRoot = $parsed.root }
+            }
+        }
+    } catch {
+        Write-Host "    probe did not complete ($($_.Exception.Message)); skipping NX_HOME detection"
+    }
 }
 $current = [Environment]::GetEnvironmentVariable("NX_HOME", "User")
 if ($current) {

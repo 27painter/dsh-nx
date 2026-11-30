@@ -8,7 +8,7 @@ English | [中文](README.zh.md)
 
 > Other NX MCP servers tell the agent what to do. **dsh-nx tells it whether it actually worked.**
 
-Drive Siemens NX **2406 and 2506** from a DeepSeek Harness agent — and **NX 12** as well, the release
+Drive Siemens NX **2406, 2506 and 2512** from a DeepSeek Harness agent — and **NX 12** as well, the release
 the upstream bridge cannot reach at all, because it needs Python 3.10+ and NX 12 embeds 3.6.1.
 
 NXOpen runs inside NX, so automation means starting a batch NX and running a journal inside it. This
@@ -21,7 +21,7 @@ the journal did what it was asked, a probe that keeps the releases apart — and
 | capability | before | here |
 |---|---|---|
 | know whether a run **worked** | `run_journal.exe` returns `0` for a journal that swallowed its own exception | `run-journal`: verdict from the log, process-tree kill on timeout, JSON with the reasons |
-| one runtime across **2406, 2506 and 12** | the upstream bridge requires Python 3.10+, so NX 12 is out of reach and every release needs its own setup | 1,785 lines ported down to 3.6.1 and shimmed forward; one codebase, 16 tools on all three |
+| one runtime across **2406, 2506, 2512 and 12** | the upstream bridge requires Python 3.10+, so NX 12 is out of reach and every release needs its own setup | 1,785 lines ported down to 3.6.1 and shimmed forward; one codebase, 16 tools on all three |
 | know **which NX** is on the machine | read the registry, or guess | `probe.py`: every install, its interpreter, and a `verified` / `expected` label |
 | **install** it | clone, venv, junctions, `NX_HOME`, licence dirs, by hand | `install.ps1` + `doctor`, which names the one thing that is wrong |
 | NXOpen knowledge for an agent | a skill pinned to NX 12, with the release baked into the text | the same skill, with the interpreter guidance and API checks following the release |
@@ -123,7 +123,7 @@ Everything below is scoped by this table.
 | | state |
 |---|---|
 | NX 2406 (2406.1700, CPython 3.10) | **the reference release.** 16 tools, the skill, `run-journal`, and all four worked examples end to end |
-| NX 2506 (CPython 3.12) | **never run.** Parses and imports under 3.12; the probe labels it `expected`, not `verified` |
+| NX 2506 / 2512 (CPython 3.12) | **verified on NX 2512.1700** (CPython 3.12.11): `examples/a_model.py` built end-to-end (`bodies=1`, `VOLUME=76223.097 mm³`, `MODEL_DONE`, [#1](https://github.com/27painter/dsh-nx/issues/1)); probe labels 3.12 `verified` |
 | NX 12 (12.0.0.27, CPython 3.6.1) | 16 tools, the skill and `run-journal` on a real part; the worked examples were not re-run here |
 | the 16 MCP tools | modelling and export only — **no Drafting**: no view projection, dimension, title block, GB frame or PDF |
 | driving an NX window you already have open | **not possible**, by design of NXOpen |
@@ -140,10 +140,10 @@ Two constraints shape every decision here:
 the NX you have open. The options are "start our own batch NX" or "run the journal by hand"; every
 route here takes the first one, which is also why NX is busy while the resident bridge is up.
 
-**NX releases do not share a Python.** 2406 embeds CPython 3.10, 2506 embeds 3.12, and 12 — still in
+**NX releases do not share a Python.** 2406 embeds CPython 3.10, 2506 and 2512 embed 3.12, and 12 — still in
 service — embeds 3.6.1. Writing for the newest leaves the oldest with no automation path, which is the
-state the upstream bridge is in. This port is written against 3.6.1 and shims forward, so 2406 and 2506
-execute the same code with the shims inert, and NX 12 runs it too.
+state the upstream bridge is in. This port is written against 3.6.1 and shims forward, so 2406, 2506
+and 2512 execute the same code with the shims inert, and NX 12 runs it too.
 
 ## What is in the box
 
@@ -206,7 +206,7 @@ workdir, and for the drawing one, the part from the previous step.
 
 ```powershell
 dsh-nx run-journal .\part.py                       # workdir = the journal's folder
-dsh-nx run-journal .\part.py -w .\build -t 900     # explicit workdir and timeout (default 600 s)
+dsh-nx run-journal .\part.py -w .\build -t 900     # explicit workdir (--workdir / --cwd) and timeout (default 600 s)
 dsh-nx run-journal .\part.py --expect DRAWING_OK   # require a token in the output
 dsh-nx run-journal .\part.py --allow-traceback     # the journal catches and logs exceptions
 dsh-nx run-journal .\part.py --log run1.log        # a different log file

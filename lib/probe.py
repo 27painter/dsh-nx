@@ -9,9 +9,9 @@ Python 3.7+ is shimmed in ``nx_mcp/_compat.py`` -- so what this probe reports is
 the *interpreter* NX embeds, not the NX release number. A release number only
 tells you which interpreter to expect:
 
-    NX 12      CPython 3.6.1
-    NX 2406    CPython 3.10
-    NX 2506    CPython 3.12
+    NX 12        CPython 3.6.1
+    NX 2406      CPython 3.10
+    NX 2506/2512 CPython 3.12
 """
 import ctypes
 import glob
@@ -44,6 +44,7 @@ SIEMENS_GLOBS = [
 VERIFIED_PYTHON = {
     "3.6": "NX 12.0.0.27",
     "3.10": "NX 2406.1700",
+    "3.12": "NX 2512.1700",
 }
 SUPPORTED_MIN = (3, 7)
 SUPPORTED_MAX = (3, 14)
