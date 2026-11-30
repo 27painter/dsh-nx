@@ -14,6 +14,7 @@ import { explainMissingNx, probeNxResult, resolveNxRoot } from "../lib/nx-root.m
 import { parseRunJournalArgs, runJournal } from "../lib/run-journal.mjs";
 import { verifyPart } from "../lib/verify.mjs";
 import { deliver } from "../lib/deliver.mjs";
+import { readCadDeliverPin, resolveDeliverPython } from "../lib/deliver-upstream.mjs";
 
 const LOG = "[dsh-nx]";
 const say = (m) => console.error(`${LOG} ${m}`);
@@ -181,6 +182,15 @@ function cmdDoctor() {
   const venv = venvPython(layout);
   say(`venv-nx   ${exists(venv) ? venv : "missing (run: dsh-nx install)"}`);
   say(`skill     ${exists(layout.skillFile) ? layout.skillDir : "missing (run: dsh-nx install)"}`);
+  const pin = readCadDeliverPin();
+  const deliverPy = resolveDeliverPython(layout);
+  if (deliverPy.ok) {
+    const verLabel = deliverPy.version ? `v${deliverPy.version}` : "version unknown";
+    const mismatch = deliverPy.version && deliverPy.version !== pin.version ? ` (pinned v${pin.version})` : "";
+    say(`deliver   ${verLabel}${mismatch} via ${deliverPy.source} (${deliverPy.python})`);
+  } else {
+    say(`deliver   missing ${pin.spec} (deliver returns unknown/exit 2; run: ${pin.installCommand})`);
+  }
   // The row is opt-in, so "the nx_* tools are not in my tool list" is the normal
   // state, not a fault. Say which state this shell is in.
   say(
@@ -350,7 +360,7 @@ function cmdMode(argv) {
   fs.writeFileSync(file, JSON.stringify(cfg, null, 2) + "\n", "utf8");
   say(`delivery profile: ${wanted}`);
   if (wanted === "half") {
-    say("material, fits and finish must come from lib/standards.json (checked on the part by `dsh-nx verify`; 审签 and 尺寸链闭合 are still not checked)");
+    say("half profile: `dsh-nx verify` checks .prt part attributes/expressions against lib/standards.json; `dsh-nx deliver` checks DXF/DWG drawing text via cad-deliver-mcp (审签 and 尺寸链闭合 are still not checked)");
   }
 }
 
@@ -429,8 +439,9 @@ switch (cmd) {
         "                         [--expect TOKEN]... [--fail-on REGEX]... [--log FILE]\n" +
         "                         [--allow-traceback] [--no-kill] [--kill-grace SEC]\n" +
         "                         [--json] [--quiet] [--print-command]\n" +
-        "       dsh-nx deliver <dir|file>... [--profile normal|half] [--require KINDS]\n" +
-        "                      [--out FILE] [--json] [--quiet]",
+        "       dsh-nx deliver <dir|file>... [--profile normal|half|LEGACY_COMPAT|GB_T_TIER1|GEOMETRY_ONLY]\n" +
+        "                      [--require KINDS] [--out FILE] [--json] [--quiet]\n" +
+        "                      (exit: 0 pass, 1 fail, 2 unknown, 3 usage; override python via NX_DELIVER_PYTHON)",
     );
     process.exit(2);
 }

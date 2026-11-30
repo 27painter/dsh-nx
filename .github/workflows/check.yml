@@ -27,6 +27,7 @@ jobs:
           node --check lib/nx-root.mjs
           node --check lib/capture.mjs
           node --check lib/deliver.mjs
+          node --check lib/deliver-upstream.mjs
           node --check lib/verify.mjs
           node --check lib/run-journal.mjs
           node --check bin/dsh-nx.mjs
@@ -118,6 +119,17 @@ jobs:
       # a green run that verified nothing.
       - name: Plugin registration logic
         run: node test/plugin.test.mjs
+
+      - name: Install pinned cad-deliver-mcp
+        run: |
+          $pins = Get-Content -Raw lib/upstream.json | ConvertFrom-Json
+          $pkg = $pins.cadDeliver.package
+          $extras = $pins.cadDeliver.extras
+          $ver = $pins.cadDeliver.version
+          $spec = if ($extras) { "${pkg}[${extras}]==${ver}" } else { "${pkg}==${ver}" }
+          python -m pip install --disable-pip-version-check $spec
+          $py = (python -c "import sys; print(sys.executable)").Trim()
+          "NX_DELIVER_PYTHON=$py" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
       - name: Delivery contract tests
         run: node test/deliver.test.mjs

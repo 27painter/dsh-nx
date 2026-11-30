@@ -158,8 +158,8 @@ execute the same code with the shims inert, and NX 12 runs it too.
 | `lib/nx-root.mjs` + `lib/paths.mjs` | 77 + 71 | one resolver for "which NX", and the layout defaults |
 | `install.ps1` | 155 | venv, the pinned skill, the junctions, `NX_HOME` |
 | `lib/verify_journal.py` + `lib/verify.mjs` | 205 + 227 | opens a `.prt` inside NX and reports bodies, faces, volume, mass and bounding box; `verify` compares them with `--expect-*` |
-| `lib/deliver.mjs` | 282 | checks the exchange files without starting NX: STEP schema and bounding box, STL triangles, PDF sheet and text layer |
-| `lib/standards.json` | — | the value table `verify --profile half` judges against (mirrors `cad-deliver-mcp==1.0.1` `src/cad_deliver/standards.json`, pinned in `lib/upstream.json`) |
+| `lib/deliver.mjs` + `lib/deliver-upstream.mjs` | thin shell delegating STEP/PDF/DXF/DWG/model/review checks to pinned `cad-deliver-mcp==1.0.1`, plus NX STL extension checks (`stl.*`) |
+| `lib/standards.json` | — | the **part-attribute** half-delivery value table `verify --profile half` judges against (mirrors `cad-deliver-mcp==1.0.1` `src/cad_deliver/standards.json`, pinned in `lib/upstream.json`) |
 | `examples/` | 4 journals | a volume check, a smoke test, a part, and a GB A3 drawing of that part |
 
 Original code in `bin/`, `lib/` and `install.ps1`: 2174 lines.
@@ -263,45 +263,52 @@ OK  11.4s  -> part.verify.json
 That is a real part on NX 2406, 11.4 s including NX's own start. `verify` writes `<part>.verify.json`
 with the measurements, the expectations and the problems.
 
-**`deliver` — check what else landed.** No NX needed: STEP schema and bounding box, STL triangles, PDF
-sheet size and text layer, and a reminder that a `.prt` is present but unmeasured. See
-[`docs/delivery.md`](docs/delivery.md) for every check ID, exit code, and how this compares with
-`cad-deliver-mcp` / `dsh-sw-cad`.
+**`deliver` — check what else landed.** No NX needed: delegates STEP, PDF (PyMuPDF), DXF (`ezdxf`),
+DWG, model presence, review reports, and GB rule profiles (`LEGACY_COMPAT` / `GB_T_TIER1` / `GEOMETRY_ONLY`)
+to pinned `cad-deliver-mcp==1.0.1` (searching `NX_DELIVER_PYTHON` → `venv-solidworks` → `venv-nx` → `python`),
+and merges NX's own STL checks (`stl.parsed`, `stl.triangles`, `stl.bbox`). When `cad-deliver-mcp` is not
+installed, `deliver` refuses to degrade silently — it writes `delivery.json` with `verdict: "unknown"`
+(`cad_deliver.imported`) and exits `2`. See [`docs/delivery.md`](docs/delivery.md) for the full check list,
+exit codes, and `dsh-sw-cad` comparison.
 
 ```powershell
-dsh-nx deliver D:\nx-work --require pdf,step
+dsh-nx deliver D:\nx-work --require pdf,step,stl
 ```
 
 ```
 pdf     sw_test.pdf  48236 B
-  ok   pdf.sheet          297 x 420 mm (A3)
-  ok   pdf.text           font objects present (text layer likely)
+  ok   pdf.pages             1 page(s)
+  ok   pdf.sheet             297 x 420 mm (A3)
+  ok   pdf.text              412 characters of extractable text
 stl     sw_test.stl  67284 B
-  ok   stl.triangles      1344 triangle(s)
-  ok   stl.bbox           bounding box 101.00 x 50.00 x 32.00
-part    sw_test.prt  204099 B
-  warn part.unverified    geometry not read: run `dsh-nx verify` to measure it
+  ok   stl.parsed            binary STL
+  ok   stl.triangles         1344 triangle(s)
+  ok   stl.bbox              bounding box 101.00 x 50.00 x 32.00
+model   sw_test.prt  204099 B
+  warn model.unchecked       geometry not verified: reading a native part needs the application
 profile: normal
 verdict: pass  (0 failure(s), 1 warning(s), 0 not checked)  -> D:\nx-work\delivery.json
 ```
 
-Exit codes: `0` (`pass`), `1` (`fail`), `2` (`unknown` — at least one file such as a DXF could not
-be checked here, **never** reported as `pass`), `3` (usage or missing-target error).
+Exit codes: `0` (`pass`), `1` (`fail`), `2` (`unknown` — missing `cad-deliver-mcp`, missing reader such as
+`ezdxf`/`PyMuPDF`, or missing DWG converter; **never** reported as `pass`), `3` (usage or missing-target error).
 
-**Two profiles.** `normal` (default) checks the files. `half` also requires the material, fits and finish
-written on the part to come from `lib/standards.json`; in NX they live as part attributes and named
-expressions, so **dsh-nx reads `half` from the `.prt` in `verify --profile half`** (unlike `dsh-sw-cad`,
-which reads drawing text in `deliver --profile half`). `deliver --profile half` accepts and records
-`profile` in `delivery.json` and prints a reminder that the value table runs in `verify --profile half`.
-A part with no material assigned fails — which is what NX itself reports, as `NX_MaterialMissingAssignments=TRUE`.
+**Two profiles (part `half` vs drawing `half`).** `normal` (default) checks file structure and geometry.
+The **`half`** profile checks different artifacts depending on the command:
+- **Part-level `half` (`dsh-nx verify --profile half`)**: reads **`.prt` part attributes and named
+  expressions** inside NX and checks material (`NX_MaterialMissingAssignments=TRUE` fails), fits, and `Ra`
+  finish against `lib/standards.json`.
+- **Drawing-level `half` (`dsh-nx deliver --profile half` and `dsh-sw-cad deliver --profile half`)**:
+  delegates to `cad-deliver-mcp --profile half`, which checks **DXF/DWG drawing text** against its bundled
+  `standards.json` (and prints a reminder that `.prt` attributes/expressions require `dsh-nx verify --profile half`).
 
 ```powershell
-dsh-nx mode half      # set once; every later verify inherits it
+dsh-nx mode half      # set once; both verify (part-level half) and deliver (drawing-level half) inherit it
 dsh-nx mode           # what is set now
 ```
 
-The choice is made once per job, not per part. `verify.json` records `profile` and what is still
-unchecked: **a half-delivery pass is not full compliance**.
+The choice is made once per job, not per part. `verify.json` / `delivery.json` records `profile` and what is
+still unchecked: **neither a part-level nor a drawing-level half-delivery pass is full compliance**.
 
 What it does not check: whether a tolerance is the *right* one (only that it comes from the table),
 material suitability, 审签, and dimension-chain closure.
@@ -385,7 +392,7 @@ the same code path, or the logic is not doing anything:
 | `verify --expect-volume 76223 --expect-bbox 101x50x32 --expect-bodies 1 --tol 0.5` | pass | pass |
 | `verify --expect-volume 125000 --expect-bodies 2` | fail | fail, both named |
 | `deliver` on the same folder | read the exports | PDF 297 × 420 mm (A3) with font objects; STL 1,344 triangles, bbox 101 × 50 × 32 |
-| `verify --profile half` on that part | fail | fail: `NX_MaterialMissingAssignments=TRUE`, no Ra on the part |
+| `verify --profile half` (part-level) on that part | fail | fail: `NX_MaterialMissingAssignments=TRUE`, no Ra on the part |
 
 The STL bounding box and the `verify` bounding box are computed by different code — 101 × 50 × 32 from
 both — which is the cheapest cross-check available without a third tool.
