@@ -150,7 +150,7 @@ New-Item -ItemType Junction -Path $dst -Target $src
 | `install.ps1` | 155 | venv、pinned 技能、junction、`NX_HOME` |
 | `lib/verify_journal.py` + `lib/verify.mjs` | 205 + 227 | 在 NX 里打开 `.prt`，报体数、面数、体积、质量、包围盒；`verify` 拿它和 `--expect-*` 比 |
 | `lib/deliver.mjs` | 282 | 不开 NX 就能查交换文件：STEP 的 schema 与包围盒、STL 三角形、PDF 幅面与文字层 |
-| `lib/standards.json` | — | 半交付判定的取值表（从 `dsh-sw-cad` 复制，同源） |
+| `lib/standards.json` | — | 半交付判定的取值表（镜像自 PyPI `cad-deliver-mcp==1.0.1` 的 `src/cad_deliver/standards.json`，版本钉死在 `lib/upstream.json`） |
 | `examples/` | 4 个 journal | 体积自检、冒烟、零件、以及这个零件的 GB A3 工程图 |
 
 `bin/`、`lib/`、`install.ps1` 里的自有代码合计 1,402 行。
@@ -250,7 +250,8 @@ OK  11.4s  -> part.verify.json
 期望值、以及差在哪。
 
 **`deliver` —— 查其他产物。** 不需要 NX：STEP 的 schema 与包围盒、STL 三角形、PDF 幅面与文字层，以及
-一句提醒——`.prt` 在那儿，但几何没被量过。
+一句提醒——`.prt` 在那儿，但几何没被量过。完整检查项列表、退出码以及与 `cad-deliver-mcp` /
+`dsh-sw-cad` 的对照见 [`docs/delivery.md`](docs/delivery.md)。
 
 ```powershell
 dsh-nx deliver D:\nx-work --require pdf,step
@@ -265,11 +266,18 @@ stl     sw_test.stl  67284 B
   ok   stl.bbox           bounding box 101.00 x 50.00 x 32.00
 part    sw_test.prt  204099 B
   warn part.unverified    geometry not read: run `dsh-nx verify` to measure it
+profile: normal
+verdict: pass  (0 failure(s), 1 warning(s), 0 not checked)  -> D:\nx-work\delivery.json
 ```
 
+退出码：`0`（`pass`）、`1`（`fail`）、`2`（`unknown`——存在 DXF 等本工具判不了的文件，**绝不**报成 `pass`）、
+`3`（用法或路径错误）。
+
 **两种模式。** `normal`（默认）查文件本身。`half` 另外要求零件上写的材料、配合、表面处理取自
-`lib/standards.json`；在 NX 里它们通常是部件属性或命名表达式，所以从零件读，而不是从图纸读。没赋材料的
-零件会失败——这正是 NX 自己报的 `NX_MaterialMissingAssignments=TRUE`。
+`lib/standards.json`；在 NX 里它们通常是部件属性或命名表达式，所以 **`dsh-nx` 的 `half` 在
+`verify --profile half` 里从 `.prt` 零件读取**（与 `dsh-sw-cad` 在 `deliver` 里读图纸文字不同）。
+`deliver --profile half` 会接收并把 `profile` 写进 `delivery.json`，同时提示取值表检查在 `verify --profile half`。
+没赋材料的零件会失败——这正是 NX 自己报的 `NX_MaterialMissingAssignments=TRUE`。
 
 ```powershell
 dsh-nx mode half      # 设一次，之后每次 verify 自动沿用

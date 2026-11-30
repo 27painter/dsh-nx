@@ -1,6 +1,6 @@
 // The delivery check is the part of this bundle that decides whether a job
-// holds up, so it gets its own test: one delivery that should pass, one that
-// should not, and an empty folder that must never pass.
+// holds up, so it gets its own test: pass, fail, empty, missing required kind,
+// unknown/blocked when a DXF cannot be checked, --profile, and usage errors.
 //
 // No NX and no Python: these are the checks that read bytes.
 import assert from "node:assert";
@@ -13,12 +13,30 @@ import { fileURLToPath } from "node:url";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const CLI = path.join(HERE, "..", "bin", "dsh-nx.mjs");
 
+const root = fs.mkdtempSync(path.join(os.tmpdir(), "dsh-nx-deliver-"));
+
+function childEnv() {
+  // Isolate ~/.dsh/nx.json so a host `dsh-nx mode half` setting never leaks into tests.
+  return { ...process.env, USERPROFILE: root, HOME: root };
+}
+
 function deliver(dir, extra = []) {
   const out = path.join(dir, "delivery.json");
-  const res = spawnSync(process.execPath, [CLI, "deliver", dir, "--out", out, ...extra], { encoding: "utf8" });
+  const res = spawnSync(process.execPath, [CLI, "deliver", dir, "--out", out, ...extra], {
+    encoding: "utf8",
+    env: childEnv(),
+  });
   let report = null;
   if (fs.existsSync(out)) report = JSON.parse(fs.readFileSync(out, "utf8"));
   return { code: res.status, stdout: res.stdout, stderr: res.stderr, report };
+}
+
+function deliverRaw(args) {
+  const res = spawnSync(process.execPath, [CLI, "deliver", ...args], {
+    encoding: "utf8",
+    env: childEnv(),
+  });
+  return { code: res.status, stdout: res.stdout, stderr: res.stderr };
 }
 
 function stepFile(target, schema, count, span) {
@@ -91,7 +109,23 @@ function pdfFile(target, widthPt, heightPt) {
   fs.writeFileSync(target, body, "latin1");
 }
 
-const root = fs.mkdtempSync(path.join(os.tmpdir(), "dsh-nx-deliver-"));
+// Minimal DXF padded past MIN_BYTES.drawing (2048 bytes).
+function dxfFile(target) {
+  const padding = Array.from({ length: 120 }, (_, i) => `999\npadding line ${i}`).join("\n");
+  const body = [
+    "0",
+    "SECTION",
+    "2",
+    "HEADER",
+    padding,
+    "0",
+    "ENDSEC",
+    "0",
+    "EOF",
+    "",
+  ].join("\n");
+  fs.writeFileSync(target, body, "utf8");
+}
 
 // 1. A delivery that holds up.
 const good = path.join(root, "good");
@@ -102,7 +136,10 @@ pdfFile(path.join(good, "part.pdf"), 420 / 25.4 * 72, 297 / 25.4 * 72);
 const goodRun = deliver(good, ["--require", "step,stl,pdf"]);
 assert.equal(goodRun.code, 0, `a complete delivery must pass:\n${goodRun.stdout}${goodRun.stderr}`);
 assert.equal(goodRun.report.verdict, "pass");
+assert.equal(goodRun.report.profile, "normal");
 assert.equal(goodRun.report.counts.failures, 0);
+assert.equal(goodRun.report.counts.blocked, 0);
+assert.ok(Array.isArray(goodRun.report.blocked) && goodRun.report.blocked.length === 0);
 const goodIds = goodRun.report.files.flatMap((file) => file.checks.map((check) => check.id));
 for (const id of ["step.schema", "step.bbox", "stl.triangles", "pdf.sheet", "pdf.text"]) {
   assert.ok(goodIds.includes(id), `expected ${id} in ${goodIds}`);
@@ -139,5 +176,53 @@ const required = deliver(partial, ["--require", "pdf"]);
 assert.equal(required.code, 1, "--require pdf must fail when there is no PDF");
 assert.deepEqual(required.report.missing, ["pdf"]);
 
+// 5a. DXF-only delivery cannot be judged without ezdxf -> unknown (exit 2, never pass).
+const dxfOnly = path.join(root, "dxf-only");
+fs.mkdirSync(dxfOnly);
+dxfFile(path.join(dxfOnly, "drawing.dxf"));
+const dxfRun = deliver(dxfOnly);
+assert.equal(dxfRun.code, 2, `DXF-only must exit 2 (unknown), got ${dxfRun.code}`);
+assert.equal(dxfRun.report.verdict, "unknown");
+assert.equal(dxfRun.report.counts.failures, 0);
+assert.equal(dxfRun.report.counts.blocked, 1);
+assert.equal(dxfRun.report.blocked.length, 1);
+assert.equal(dxfRun.report.blocked[0].id, "drawing.unchecked");
+
+// 5b. Valid STEP + DXF -> unknown (exit 2), because the DXF was not judged.
+const stepPlusDxf = path.join(root, "step-plus-dxf");
+fs.mkdirSync(stepPlusDxf);
+stepFile(path.join(stepPlusDxf, "part.step"), "AUTOMOTIVE_DESIGN", 200, 50);
+dxfFile(path.join(stepPlusDxf, "drawing.dxf"));
+const stepDxfRun = deliver(stepPlusDxf);
+assert.equal(stepDxfRun.code, 2, "valid STEP + DXF must exit 2 (unknown)");
+assert.equal(stepDxfRun.report.verdict, "unknown");
+assert.equal(stepDxfRun.report.counts.failures, 0);
+assert.equal(stepDxfRun.report.counts.blocked, 1);
+
+// 5c. Failing STEP + DXF -> fail (exit 1) takes precedence over blocked/unknown.
+const badStepPlusDxf = path.join(root, "bad-step-plus-dxf");
+fs.mkdirSync(badStepPlusDxf);
+stepFile(path.join(badStepPlusDxf, "flat.step"), "CONFIG_CONTROL_DESIGN", 40, 0);
+dxfFile(path.join(badStepPlusDxf, "drawing.dxf"));
+const badStepDxfRun = deliver(badStepPlusDxf);
+assert.equal(badStepDxfRun.code, 1, "failing STEP + DXF must exit 1 (fail)");
+assert.equal(badStepDxfRun.report.verdict, "fail");
+assert.ok(badStepDxfRun.report.counts.failures > 0);
+assert.equal(badStepDxfRun.report.counts.blocked, 1);
+
+// 6. --profile half is accepted, recorded in delivery.json, and reminds about verify.
+const halfRun = deliver(good, ["--profile", "half"]);
+assert.equal(halfRun.code, 0, `--profile half on good delivery must pass:\n${halfRun.stdout}${halfRun.stderr}`);
+assert.equal(halfRun.report.verdict, "pass");
+assert.equal(halfRun.report.profile, "half");
+assert.match(halfRun.stdout, /verify --profile half/i);
+
+// 7. Usage and missing-path errors exit 3 (distinct from exit 2 = unknown).
+assert.equal(deliverRaw([]).code, 3, "deliver with no targets must exit 3");
+assert.equal(deliverRaw([path.join(root, "missing-dir")]).code, 3, "missing target must exit 3");
+assert.equal(deliverRaw([good, "--profile", "bogus"]).code, 3, "invalid --profile must exit 3");
+assert.equal(deliverRaw([good, "--profile"]).code, 3, "missing --profile value must exit 3");
+assert.equal(deliverRaw([good, "--bogus"]).code, 3, "unknown option must exit 3");
+
 fs.rmSync(root, { recursive: true, force: true });
-console.log("deliver: 4 cases behave as intended");
+console.log("deliver: 7 test groups behave as intended");
