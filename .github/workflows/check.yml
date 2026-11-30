@@ -22,6 +22,11 @@ jobs:
         run: |
           node --check lib/index.js
           node --check lib/paths.mjs
+          node --check lib/nx-root.mjs
+          node --check lib/capture.mjs
+          node --check lib/deliver.mjs
+          node --check lib/verify.mjs
+          node --check lib/run-journal.mjs
           node --check bin/dsh-nx.mjs
 
       # The bridge runs inside NX, so it has to parse on the oldest grammar any
@@ -78,7 +83,7 @@ jobs:
           cases = {
               "python36.dll": ("3.6", "verified"),
               "python310.dll": ("3.10", "verified"),
-              "python312.dll": ("3.12", "expected"),
+              "python312.dll": ("3.12", "verified"),
               "python313.dll": ("3.13", "expected"),
           }
           root = pathlib.Path(tempfile.mkdtemp())
@@ -111,3 +116,10 @@ jobs:
       # a green run that verified nothing.
       - name: Plugin registration logic
         run: node test/plugin.test.mjs
+
+      - name: run-journal argument parsing
+        run: node test/run-journal.test.mjs
+
+      - name: Installer probe regression (Windows PowerShell 5.1)
+        shell: powershell
+        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File test/install-probe.ps1

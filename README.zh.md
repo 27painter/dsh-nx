@@ -8,7 +8,7 @@
 
 > 别的 NX MCP 告诉 agent 该做什么，**dsh-nx 告诉它到底做成了没有。**
 
-让 DeepSeek Harness 的 agent 驱动 Siemens NX **2406 与 2506**——**以及 NX 12**，那一版上游桥根本够
+让 DeepSeek Harness 的 agent 驱动 Siemens NX **2406、2506 与 2512**——**以及 NX 12**，那一版上游桥根本够
 不着，因为它要求 Python 3.10+，而 NX 12 内嵌 3.6.1。
 
 NXOpen 跑在 NX 进程内，所以自动化的唯一办法是起一个批处理 NX、把 journal 放进去跑。这个仓库就是
@@ -20,7 +20,7 @@ NXOpen 跑在 NX 进程内，所以自动化的唯一办法是起一个批处理
 | 能力 | 之前 | 现在 |
 |---|---|---|
 | 知道一次运行**成没成** | `run_journal.exe` 对一个自己吞掉异常的 journal 照样返回 `0` | `run-journal`：判定来自日志，超时杀进程树，JSON 里带原因 |
-| 一套运行时覆盖 **2406、2506 与 12** | 上游桥要求 Python 3.10+，NX 12 够不着，而且每个版本都得单独配 | 五个模块 1,785 行移植到 3.6.1 并向后打垫片；一套代码，三个版本上都是同一组 16 个工具 |
+| 一套运行时覆盖 **2406、2506、2512 与 12** | 上游桥要求 Python 3.10+，NX 12 够不着，而且每个版本都得单独配 | 五个模块 1,785 行移植到 3.6.1 并向后打垫片；一套代码，三个版本上都是同一组 16 个工具 |
 | 知道机器上是**哪个 NX** | 查注册表，或者靠猜 | `probe.py`：列出每一份安装、各自的解释器、以及 `verified` / `expected` 标签 |
 | 把它**装上** | 克隆、建 venv、做 junction、设 `NX_HOME`、配许可目录，全手工 | `install.ps1` + `doctor`，后者会指出唯一出错的那一处 |
 | 让 agent 会写 NXOpen | 一份把版本写死在文字里的技能 | 同一份技能，解释器指引和 API 检查都跟着版本走 |
@@ -116,7 +116,7 @@ New-Item -ItemType Junction -Path $dst -Target $src
 | | 状态 |
 |---|---|
 | NX 2406（2406.1700，CPython 3.10） | **基准版本。** 16 个工具、技能、`run-journal`，以及四个示例全部端到端跑过 |
-| NX 2506（CPython 3.12） | **从没跑过。** 3.12 下能解析、能导入；探测把它标成 `expected` 而不是 `verified` |
+| NX 2506 / 2512（CPython 3.12） | **已在 NX 2512.1700（CPython 3.12.11）验证**：`examples/a_model.py` 端到端跑通（`bodies=1`、`VOLUME=76223.097 mm³`、`MODEL_DONE`，见 [#1](https://github.com/27painter/dsh-nx/issues/1)）；探测将 3.12 标为 `verified` |
 | NX 12（12.0.0.27，CPython 3.6.1） | 16 个工具、技能、`run-journal` 在真实零件上跑过；示例没有在这里重跑 |
 | 16 个 MCP 工具 | 只覆盖建模与导出——**不含 Drafting**：没有视图投影、没有尺寸、没有标题栏、没有 GB 图框、没有 PDF |
 | 驱动你已经打开的那个 NX 窗口 | **做不到**，这是 NXOpen 的进程模型决定的 |
@@ -132,9 +132,9 @@ New-Item -ItemType Junction -Path $dst -Target $src
 上。可选的路只有两条：「自己起一个批处理 NX」或「把 journal 拷进去手工跑」。这里每条路都走第一条，
 这也是常驻桥活着时 NX 被占用的原因。
 
-**NX 各版本不共用一个 Python。** 2406 内嵌 3.10，2506 是 3.12，而仍在服役的 12 是 3.6.1。只按最新
+**NX 各版本不共用一个 Python。** 2406 内嵌 3.10，2506 与 2512 是 3.12，而仍在服役的 12 是 3.6.1。只按最新
 的那个写，最老的就彻底没有自动化路径——上游桥正是这个状态。这里的移植按 3.6.1 写、向后打垫片，
-所以 2406 与 2506 跑的是同一套代码、垫片自动失效，NX 12 也能跑。
+所以 2406、2506 与 2512 跑的是同一套代码、垫片自动失效，NX 12 也能跑。
 
 ## 箱子里有什么
 
@@ -196,7 +196,7 @@ dsh-nx run-journal examples\b_drawing.py --expect DRAWING_PRODUCTS_OK -w D:\nx-w
 
 ```powershell
 dsh-nx run-journal .\part.py                       # workdir 默认是 journal 所在目录
-dsh-nx run-journal .\part.py -w .\build -t 900     # 指定 workdir 和超时（默认 600 秒）
+dsh-nx run-journal .\part.py -w .\build -t 900     # 指定 workdir（也可用 --workdir / --cwd）和超时（默认 600 秒）
 dsh-nx run-journal .\part.py --expect DRAWING_OK   # 要求输出里出现某个 token
 dsh-nx run-journal .\part.py --allow-traceback     # journal 会捕获并记录异常
 dsh-nx run-journal .\part.py --log run1.log        # 换个日志文件
