@@ -13,6 +13,7 @@
     "lib/",
     "nxsrc/",
     "examples/",
+    "docs/",
     "cordis.patch.yml",
     "install.ps1",
     "README.md",

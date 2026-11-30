@@ -1,5 +1,5 @@
 {
-  "_comment": "半交付模式的取值表。与 dsh-sw-cad 的同名文件同源（2026-11-18 复制），两处各自维护，改动时请同步；deliver/verify 用它判断图纸或零件上写的值是不是表内的值。扩展这张表比放宽检查安全。",
+  "_comment": "半交付模式的取值表。镜像自上游 PyPI 包 cad-deliver-mcp==1.0.1 的 src/cad_deliver/standards.json（见 lib/upstream.json），供 `dsh-nx verify --profile half` 核对零件属性与命名表达式。扩展这张表比放宽检查安全。",
   "version": 1,
   "fits": {
     "_note": "GB/T 1800 常用配合，基孔制在前。写图纸时可直接用 H7/g6 或 φ40H7 形式。",
@@ -248,5 +248,5 @@
       "v"
     ]
   },
-  "_source": "dsh-sw-cad/lib/standards.json"
+  "_source": "cad-deliver-mcp==1.0.1 (PyPI) src/cad_deliver/standards.json"
 }

@@ -159,7 +159,7 @@ execute the same code with the shims inert, and NX 12 runs it too.
 | `install.ps1` | 155 | venv, the pinned skill, the junctions, `NX_HOME` |
 | `lib/verify_journal.py` + `lib/verify.mjs` | 205 + 227 | opens a `.prt` inside NX and reports bodies, faces, volume, mass and bounding box; `verify` compares them with `--expect-*` |
 | `lib/deliver.mjs` | 282 | checks the exchange files without starting NX: STEP schema and bounding box, STL triangles, PDF sheet and text layer |
-| `lib/standards.json` | — | the value table half-delivery judges against (copied from `dsh-sw-cad`, same source) |
+| `lib/standards.json` | — | the value table `verify --profile half` judges against (mirrors `cad-deliver-mcp==1.0.1` `src/cad_deliver/standards.json`, pinned in `lib/upstream.json`) |
 | `examples/` | 4 journals | a volume check, a smoke test, a part, and a GB A3 drawing of that part |
 
 Original code in `bin/`, `lib/` and `install.ps1`: 2174 lines.
@@ -264,7 +264,9 @@ That is a real part on NX 2406, 11.4 s including NX's own start. `verify` writes
 with the measurements, the expectations and the problems.
 
 **`deliver` — check what else landed.** No NX needed: STEP schema and bounding box, STL triangles, PDF
-sheet size and text layer, and a reminder that a `.prt` is present but unmeasured.
+sheet size and text layer, and a reminder that a `.prt` is present but unmeasured. See
+[`docs/delivery.md`](docs/delivery.md) for every check ID, exit code, and how this compares with
+`cad-deliver-mcp` / `dsh-sw-cad`.
 
 ```powershell
 dsh-nx deliver D:\nx-work --require pdf,step
@@ -279,12 +281,19 @@ stl     sw_test.stl  67284 B
   ok   stl.bbox           bounding box 101.00 x 50.00 x 32.00
 part    sw_test.prt  204099 B
   warn part.unverified    geometry not read: run `dsh-nx verify` to measure it
+profile: normal
+verdict: pass  (0 failure(s), 1 warning(s), 0 not checked)  -> D:\nx-work\delivery.json
 ```
+
+Exit codes: `0` (`pass`), `1` (`fail`), `2` (`unknown` — at least one file such as a DXF could not
+be checked here, **never** reported as `pass`), `3` (usage or missing-target error).
 
 **Two profiles.** `normal` (default) checks the files. `half` also requires the material, fits and finish
 written on the part to come from `lib/standards.json`; in NX they live as part attributes and named
-expressions, so they are read from the part rather than from the plot. A part with no material assigned
-fails — which is what NX itself reports, as `NX_MaterialMissingAssignments=TRUE`.
+expressions, so **dsh-nx reads `half` from the `.prt` in `verify --profile half`** (unlike `dsh-sw-cad`,
+which reads drawing text in `deliver --profile half`). `deliver --profile half` accepts and records
+`profile` in `delivery.json` and prints a reminder that the value table runs in `verify --profile half`.
+A part with no material assigned fails — which is what NX itself reports, as `NX_MaterialMissingAssignments=TRUE`.
 
 ```powershell
 dsh-nx mode half      # set once; every later verify inherits it

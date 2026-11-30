@@ -350,7 +350,7 @@ function cmdMode(argv) {
   fs.writeFileSync(file, JSON.stringify(cfg, null, 2) + "\n", "utf8");
   say(`delivery profile: ${wanted}`);
   if (wanted === "half") {
-    say("material, fits and finish must come from lib/standards.json; 审签 and 尺寸链闭合 are still not checked");
+    say("material, fits and finish must come from lib/standards.json (checked on the part by `dsh-nx verify`; 审签 and 尺寸链闭合 are still not checked)");
   }
 }
 
@@ -385,7 +385,12 @@ switch (cmd) {
     say("stop file written");
     break;
   case "deliver": {
-    process.exitCode = deliver(process.argv.slice(3));
+    const args = process.argv.slice(3);
+    if (!args.some((a) => a === "--profile" || a.startsWith("--profile="))) {
+      const saved = readProfile();
+      if (saved) args.push("--profile", saved);
+    }
+    process.exitCode = deliver(args);
     break;
   }
   case "mode": {
@@ -419,11 +424,13 @@ switch (cmd) {
     break;
   default:
     console.error(
-      "usage: dsh-nx <install|doctor|where|serve|run-journal|bridge-start|bridge-stop|version>\n" +
+      "usage: dsh-nx <install|doctor|where|serve|run-journal|verify|deliver|mode|bridge-start|bridge-stop|version>\n" +
         "       dsh-nx run-journal <journal.py> [--workdir DIR] [--timeout SEC]\n" +
         "                         [--expect TOKEN]... [--fail-on REGEX]... [--log FILE]\n" +
         "                         [--allow-traceback] [--no-kill] [--kill-grace SEC]\n" +
-        "                         [--json] [--quiet] [--print-command]",
+        "                         [--json] [--quiet] [--print-command]\n" +
+        "       dsh-nx deliver <dir|file>... [--profile normal|half] [--require KINDS]\n" +
+        "                      [--out FILE] [--json] [--quiet]",
     );
     process.exit(2);
 }
