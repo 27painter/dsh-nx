@@ -149,8 +149,8 @@ New-Item -ItemType Junction -Path $dst -Target $src
 | `lib/nx-root.mjs` + `lib/paths.mjs` | 77 + 71 | 「用哪个 NX」只有一处实现，以及布局默认值 |
 | `install.ps1` | 155 | venv、pinned 技能、junction、`NX_HOME` |
 | `lib/verify_journal.py` + `lib/verify.mjs` | 205 + 227 | 在 NX 里打开 `.prt`，报体数、面数、体积、质量、包围盒；`verify` 拿它和 `--expect-*` 比 |
-| `lib/deliver.mjs` | 282 | 不开 NX 就能查交换文件：STEP 的 schema 与包围盒、STL 三角形、PDF 幅面与文字层 |
-| `lib/standards.json` | — | 半交付判定的取值表（从 `dsh-sw-cad` 复制，同源） |
+| `lib/deliver.mjs` + `lib/deliver-upstream.mjs` | 薄壳委托钉死版本的 `cad-deliver-mcp==1.0.1` 检查 STEP/PDF/DXF/DWG/模型存在性/review 报告，并合并 NX 独有的 STL 几何检查（`stl.*`） |
+| `lib/standards.json` | — | **零件属性**半交付取值表，供 `verify --profile half` 核对（镜像自 PyPI `cad-deliver-mcp==1.0.1` 的 `src/cad_deliver/standards.json`，版本钉死在 `lib/upstream.json`） |
 | `examples/` | 4 个 journal | 体积自检、冒烟、零件、以及这个零件的 GB A3 工程图 |
 
 `bin/`、`lib/`、`install.ps1` 里的自有代码合计 1,402 行。
@@ -249,34 +249,47 @@ OK  11.4s  -> part.verify.json
 这是 NX 2406 上的真实零件，11.4 秒（含 NX 自己的启动）。`verify` 会写 `<零件名>.verify.json`：实测值、
 期望值、以及差在哪。
 
-**`deliver` —— 查其他产物。** 不需要 NX：STEP 的 schema 与包围盒、STL 三角形、PDF 幅面与文字层，以及
-一句提醒——`.prt` 在那儿，但几何没被量过。
+**`deliver` —— 查其他产物。** 不需要 NX：把 STEP、PDF（PyMuPDF）、DXF（`ezdxf`）、DWG、原生模型存在性、
+review 报告和 GB 规则（`LEGACY_COMPAT` / `GB_T_TIER1` / `GEOMETRY_ONLY`）委托给钉死版本的
+`cad-deliver-mcp==1.0.1`（按 `NX_DELIVER_PYTHON` → `venv-solidworks` → `venv-nx` → `python` 顺序找解释器），
+并把 NX 独有的 STL 检查（`stl.parsed`、`stl.triangles`、`stl.bbox`）合并进 `delivery.json`。
+未装 `cad-deliver-mcp` 时**绝不静默降级**，写出 `verdict: "unknown"`（`cad_deliver.imported`）并以
+exit `2` 退出。完整检查项、退出码以及与 `cad-deliver-mcp` / `dsh-sw-cad` 的对照见 [`docs/delivery.md`](docs/delivery.md)。
 
 ```powershell
-dsh-nx deliver D:\nx-work --require pdf,step
+dsh-nx deliver D:\nx-work --require pdf,step,stl
 ```
 
 ```
 pdf     sw_test.pdf  48236 B
-  ok   pdf.sheet          297 x 420 mm (A3)
-  ok   pdf.text           font objects present (text layer likely)
+  ok   pdf.pages             1 page(s)
+  ok   pdf.sheet             297 x 420 mm (A3)
+  ok   pdf.text              412 characters of extractable text
 stl     sw_test.stl  67284 B
-  ok   stl.triangles      1344 triangle(s)
-  ok   stl.bbox           bounding box 101.00 x 50.00 x 32.00
-part    sw_test.prt  204099 B
-  warn part.unverified    geometry not read: run `dsh-nx verify` to measure it
+  ok   stl.parsed            binary STL
+  ok   stl.triangles         1344 triangle(s)
+  ok   stl.bbox              bounding box 101.00 x 50.00 x 32.00
+model   sw_test.prt  204099 B
+  warn model.unchecked       geometry not verified: reading a native part needs the application
+profile: normal
+verdict: pass  (0 failure(s), 1 warning(s), 0 not checked)  -> D:\nx-work\delivery.json
 ```
 
-**两种模式。** `normal`（默认）查文件本身。`half` 另外要求零件上写的材料、配合、表面处理取自
-`lib/standards.json`；在 NX 里它们通常是部件属性或命名表达式，所以从零件读，而不是从图纸读。没赋材料的
-零件会失败——这正是 NX 自己报的 `NX_MaterialMissingAssignments=TRUE`。
+退出码：`0`（`pass`）、`1`（`fail`）、`2`（`unknown`——缺 `cad-deliver-mcp`、缺 `ezdxf`/`PyMuPDF`
+或缺 DWG 转换器，**绝不**报成 `pass`）、`3`（用法或路径错误）。
+
+**两种模式（零件 `half` 与图纸 `half` 区分）。** `normal`（默认）查文件本身；**`half`** 因命令而异：
+- **零件级 `half`（`dsh-nx verify --profile half`）**：在 NX 内读取 **`.prt` 零件部件属性与命名表达式**，
+  对照 `lib/standards.json` 查材料（没赋材料报 `NX_MaterialMissingAssignments=TRUE`）、配合和 `Ra`。
+- **图纸级 `half`（`dsh-nx deliver --profile half` 与 `dsh-sw-cad deliver --profile half`）**：委托
+  `cad-deliver-mcp --profile half` 从 **DXF/DWG 图纸文字层**核对材料、配合与 `Ra`（并提醒 `.prt` 属性核对需跑 `dsh-nx verify --profile half`）。
 
 ```powershell
-dsh-nx mode half      # 设一次，之后每次 verify 自动沿用
+dsh-nx mode half      # 设一次，之后 verify（零件级 half）与 deliver（图纸级 half）自动沿用
 dsh-nx mode           # 看当前是什么
 ```
 
-模式按任务定一次，不按零件问。`verify.json` 会写 `profile` 和仍未检查的项：**半交付的 pass 不是全合规**。
+模式按任务定一次，不按零件问。`verify.json` / `delivery.json` 会写 `profile` 和仍未检查的项：**无论是零件级还是图纸级半交付的 pass 都不是全合规**。
 
 它不查：公差选得对不对（只查是不是取自表里）、材料是否合适、审签、尺寸链闭合。
 
@@ -356,7 +369,7 @@ NX 12 的程序集重编，而加载未签名 DLL 需要 NX Open .NET 作者许�
 | `verify --expect-volume 76223 --expect-bbox 101x50x32 --expect-bodies 1 --tol 0.5` | 通过 | 通过 |
 | `verify --expect-volume 125000 --expect-bodies 2` | 失败 | 失败，两项都点名 |
 | `deliver` 跑同一个目录 | 读导出物 | PDF 297 × 420 mm（A3）且有字体对象；STL 1,344 个三角形、包围盒 101 × 50 × 32 |
-| `verify --profile half` 跑那个零件 | 失败 | 失败：`NX_MaterialMissingAssignments=TRUE`，零件上没有 Ra |
+| `verify --profile half`（零件级）跑那个零件 | 失败 | 失败：`NX_MaterialMissingAssignments=TRUE`，零件上没有 Ra |
 
 STL 的包围盒和 `verify` 的包围盒是两段完全不同的代码算的——两边都是 101 × 50 × 32，这是没有第三方工具时
 最便宜的一次交叉验证。

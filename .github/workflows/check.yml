@@ -8,13 +8,15 @@ jobs:
   check:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      # Actions are pinned to commit SHAs, not tags: a tag can be moved, and a
+      # moved tag silently changes what runs in CI. Comments carry the version.
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@39370e3970a6d050c480ffad4ff0ed4d3fdee5af # v4.1.0
         with:
           node-version: '22'
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@0b93645e9fea7318ecaed2b359559ac225c90a2b # v5.3.0
         with:
           python-version: '3.12'
 
@@ -22,6 +24,12 @@ jobs:
         run: |
           node --check lib/index.js
           node --check lib/paths.mjs
+          node --check lib/nx-root.mjs
+          node --check lib/capture.mjs
+          node --check lib/deliver.mjs
+          node --check lib/deliver-upstream.mjs
+          node --check lib/verify.mjs
+          node --check lib/run-journal.mjs
           node --check bin/dsh-nx.mjs
 
       # The bridge runs inside NX, so it has to parse on the oldest grammar any
@@ -111,3 +119,17 @@ jobs:
       # a green run that verified nothing.
       - name: Plugin registration logic
         run: node test/plugin.test.mjs
+
+      - name: Install pinned cad-deliver-mcp
+        run: |
+          $pins = Get-Content -Raw lib/upstream.json | ConvertFrom-Json
+          $pkg = $pins.cadDeliver.package
+          $extras = $pins.cadDeliver.extras
+          $ver = $pins.cadDeliver.version
+          $spec = if ($extras) { "${pkg}[${extras}]==${ver}" } else { "${pkg}==${ver}" }
+          python -m pip install --disable-pip-version-check $spec
+          $py = (python -c "import sys; print(sys.executable)").Trim()
+          "NX_DELIVER_PYTHON=$py" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Delivery contract tests
+        run: node test/deliver.test.mjs

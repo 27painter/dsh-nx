@@ -88,6 +88,39 @@ if (-not $Check -and (Test-Path -LiteralPath $VenvPy)) {
     }
 }
 
+if ($Upstream.PSObject.Properties["cadDeliver"]) {
+    $cdPkg = $Upstream.cadDeliver.package
+    $cdVer = $Upstream.cadDeliver.version
+    $cdExtras = $Upstream.cadDeliver.extras
+    $cdSpec = if ($cdExtras) { "${cdPkg}[${cdExtras}]==${cdVer}" } else { "${cdPkg}==${cdVer}" }
+    $SwPy = Join-Path $BaseDir "venv-solidworks\Scripts\python.exe"
+    $cdFound = ""
+    $prevEA = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+        foreach ($cand in @($SwPy, $VenvPy)) {
+            if (-not (Test-Path -LiteralPath $cand)) { continue }
+            $global:LASTEXITCODE = 0
+            $verOut = & $cand -c "import cad_deliver; print(getattr(cad_deliver, '__version__', ''))" 2>$null
+            if ($LASTEXITCODE -eq 0 -and (($verOut | Select-Object -Last 1).Trim() -eq $cdVer)) {
+                $cdFound = $cand
+                break
+            }
+        }
+    } finally {
+        $ErrorActionPreference = $prevEA
+    }
+    if ($cdFound) {
+        Write-Host "    cad-deliver-mcp v$cdVer ready ($cdFound)"
+    } elseif ($Check) {
+        Write-Host "    MISSING: $cdSpec (run without -Check, or install into venv-solidworks/venv-nx)"
+    } elseif (Test-Path -LiteralPath $VenvPy) {
+        Say "    installing $cdSpec into $VenvPy"
+        & $VenvPy -m pip install --quiet --disable-pip-version-check $cdSpec
+        if ($LASTEXITCODE -ne 0) { throw "installing $cdSpec failed" }
+    }
+}
+
 Say "[4/5] NX_HOME"
 # The skill's own runner defaults to a D:\UG-NX12 style path that does not
 # exist on most machines. Without this the skill half cannot start NX at all.
