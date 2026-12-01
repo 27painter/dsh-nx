@@ -360,11 +360,7 @@ function cmdMode(argv) {
   fs.writeFileSync(file, JSON.stringify(cfg, null, 2) + "\n", "utf8");
   say(`delivery profile: ${wanted}`);
   if (wanted === "half") {
-<<<<<<< HEAD
-    say("material, fits and finish must come from lib/standards.json; 审签 and 尺寸链闭合 are still not checked");
-=======
     say("half profile: `dsh-nx verify` checks .prt part attributes/expressions against lib/standards.json; `dsh-nx deliver` checks DXF/DWG drawing text via cad-deliver-mcp (审签 and 尺寸链闭合 are still not checked)");
->>>>>>> a55c548 (Delegate deliver to cad-deliver-mcp with STL extension and unify half docs)
   }
 }
 
@@ -399,7 +395,12 @@ switch (cmd) {
     say("stop file written");
     break;
   case "deliver": {
-    process.exitCode = deliver(process.argv.slice(3));
+    const args = process.argv.slice(3);
+    if (!args.some((a) => a === "--profile" || a.startsWith("--profile="))) {
+      const saved = readProfile();
+      if (saved) args.push("--profile", saved);
+    }
+    process.exitCode = deliver(args);
     break;
   }
   case "mode": {
@@ -410,7 +411,7 @@ switch (cmd) {
     const args = process.argv.slice(3);
     // A profile named on the command line wins; otherwise the one saved by
     // `dsh-nx mode`, so a batch is not asked once per part.
-    if (!args.includes("--profile")) {
+    if (!args.some((a) => a === "--profile" || a.startsWith("--profile="))) {
       const saved = readProfile();
       if (saved) args.push("--profile", saved);
     }
@@ -433,18 +434,14 @@ switch (cmd) {
     break;
   default:
     console.error(
-      "usage: dsh-nx <install|doctor|where|serve|run-journal|bridge-start|bridge-stop|version>\n" +
+      "usage: dsh-nx <install|doctor|where|serve|run-journal|verify|deliver|mode|bridge-start|bridge-stop|version>\n" +
         "       dsh-nx run-journal <journal.py> [--workdir|--cwd DIR] [--timeout SEC]\n" +
         "                         [--expect TOKEN]... [--fail-on REGEX]... [--log FILE]\n" +
         "                         [--allow-traceback] [--no-kill] [--kill-grace SEC]\n" +
-<<<<<<< HEAD
-        "                         [--json] [--quiet] [--print-command]",
-=======
         "                         [--json] [--quiet] [--print-command]\n" +
         "       dsh-nx deliver <dir|file>... [--profile normal|half|LEGACY_COMPAT|GB_T_TIER1|GEOMETRY_ONLY]\n" +
         "                      [--require KINDS] [--out FILE] [--json] [--quiet]\n" +
         "                      (exit: 0 pass, 1 fail, 2 unknown, 3 usage; override python via NX_DELIVER_PYTHON)",
->>>>>>> a55c548 (Delegate deliver to cad-deliver-mcp with STL extension and unify half docs)
     );
     process.exit(2);
 }

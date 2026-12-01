@@ -158,13 +158,8 @@ and 2512 execute the same code with the shims inert, and NX 12 runs it too.
 | `lib/nx-root.mjs` + `lib/paths.mjs` | 77 + 71 | one resolver for "which NX", and the layout defaults |
 | `install.ps1` | 155 | venv, the pinned skill, the junctions, `NX_HOME` |
 | `lib/verify_journal.py` + `lib/verify.mjs` | 205 + 227 | opens a `.prt` inside NX and reports bodies, faces, volume, mass and bounding box; `verify` compares them with `--expect-*` |
-<<<<<<< HEAD
-| `lib/deliver.mjs` | 282 | checks the exchange files without starting NX: STEP schema and bounding box, STL triangles, PDF sheet and text layer |
-| `lib/standards.json` | — | the value table half-delivery judges against (copied from `dsh-sw-cad`, same source) |
-=======
-| `lib/deliver.mjs` + `lib/deliver-upstream.mjs` | thin shell delegating STEP/PDF/DXF/DWG/model/review checks to pinned `cad-deliver-mcp==1.0.1`, plus NX STL extension checks (`stl.*`) |
+| `lib/deliver.mjs` + `lib/deliver-upstream.mjs` | — | thin shell delegating STEP/PDF/DXF/DWG/model/review checks to pinned `cad-deliver-mcp==1.0.1`, plus NX STL extension checks (`stl.*`) |
 | `lib/standards.json` | — | the **part-attribute** half-delivery value table `verify --profile half` judges against (mirrors `cad-deliver-mcp==1.0.1` `src/cad_deliver/standards.json`, pinned in `lib/upstream.json`) |
->>>>>>> a55c548 (Delegate deliver to cad-deliver-mcp with STL extension and unify half docs)
 | `examples/` | 4 journals | a volume check, a smoke test, a part, and a GB A3 drawing of that part |
 
 Original code in `bin/`, `lib/` and `install.ps1`: 2174 lines.
@@ -268,10 +263,6 @@ OK  11.4s  -> part.verify.json
 That is a real part on NX 2406, 11.4 s including NX's own start. `verify` writes `<part>.verify.json`
 with the measurements, the expectations and the problems.
 
-<<<<<<< HEAD
-**`deliver` — check what else landed.** No NX needed: STEP schema and bounding box, STL triangles, PDF
-sheet size and text layer, and a reminder that a `.prt` is present but unmeasured.
-=======
 **`deliver` — check what else landed.** No NX needed: delegates STEP, PDF (PyMuPDF), DXF (`ezdxf`),
 DWG, model presence, review reports, and GB rule profiles (`LEGACY_COMPAT` / `GB_T_TIER1` / `GEOMETRY_ONLY`)
 to pinned `cad-deliver-mcp==1.0.1` (searching `NX_DELIVER_PYTHON` → `venv-solidworks` → `venv-nx` → `python`),
@@ -279,7 +270,6 @@ and merges NX's own STL checks (`stl.parsed`, `stl.triangles`, `stl.bbox`). When
 installed, `deliver` refuses to degrade silently — it writes `delivery.json` with `verdict: "unknown"`
 (`cad_deliver.imported`) and exits `2`. See [`docs/delivery.md`](docs/delivery.md) for the full check list,
 exit codes, and `dsh-sw-cad` comparison.
->>>>>>> a55c548 (Delegate deliver to cad-deliver-mcp with STL extension and unify half docs)
 
 ```powershell
 dsh-nx deliver D:\nx-work --require pdf,step,stl
@@ -291,18 +281,6 @@ pdf     sw_test.pdf  48236 B
   ok   pdf.sheet             297 x 420 mm (A3)
   ok   pdf.text              412 characters of extractable text
 stl     sw_test.stl  67284 B
-<<<<<<< HEAD
-  ok   stl.triangles      1344 triangle(s)
-  ok   stl.bbox           bounding box 101.00 x 50.00 x 32.00
-part    sw_test.prt  204099 B
-  warn part.unverified    geometry not read: run `dsh-nx verify` to measure it
-```
-
-**Two profiles.** `normal` (default) checks the files. `half` also requires the material, fits and finish
-written on the part to come from `lib/standards.json`; in NX they live as part attributes and named
-expressions, so they are read from the part rather than from the plot. A part with no material assigned
-fails — which is what NX itself reports, as `NX_MaterialMissingAssignments=TRUE`.
-=======
   ok   stl.parsed            binary STL
   ok   stl.triangles         1344 triangle(s)
   ok   stl.bbox              bounding box 101.00 x 50.00 x 32.00
@@ -323,7 +301,6 @@ The **`half`** profile checks different artifacts depending on the command:
 - **Drawing-level `half` (`dsh-nx deliver --profile half` and `dsh-sw-cad deliver --profile half`)**:
   delegates to `cad-deliver-mcp --profile half`, which checks **DXF/DWG drawing text** against its bundled
   `standards.json` (and prints a reminder that `.prt` attributes/expressions require `dsh-nx verify --profile half`).
->>>>>>> a55c548 (Delegate deliver to cad-deliver-mcp with STL extension and unify half docs)
 
 ```powershell
 dsh-nx mode half      # set once; both verify (part-level half) and deliver (drawing-level half) inherit it

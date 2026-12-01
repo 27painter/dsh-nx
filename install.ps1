@@ -123,20 +123,14 @@ if ($Upstream.PSObject.Properties["cadDeliver"]) {
     $cdSpec = if ($cdExtras) { "${cdPkg}[${cdExtras}]==${cdVer}" } else { "${cdPkg}==${cdVer}" }
     $SwPy = Join-Path $BaseDir "venv-solidworks\Scripts\python.exe"
     $cdFound = ""
-    $prevEA = $ErrorActionPreference
-    $ErrorActionPreference = "Continue"
-    try {
-        foreach ($cand in @($SwPy, $VenvPy)) {
-            if (-not (Test-Path -LiteralPath $cand)) { continue }
-            $global:LASTEXITCODE = 0
-            $verOut = & $cand -c "import cad_deliver; print(getattr(cad_deliver, '__version__', ''))" 2>$null
-            if ($LASTEXITCODE -eq 0 -and (($verOut | Select-Object -Last 1).Trim() -eq $cdVer)) {
-                $cdFound = $cand
-                break
-            }
+    foreach ($cand in @($SwPy, $VenvPy)) {
+        if (-not (Test-Path -LiteralPath $cand)) { continue }
+        $cdProbe = Invoke-NativeQuiet -FilePath $cand -ArgumentList @("-c", "import cad_deliver; print(getattr(cad_deliver, '__version__', ''))")
+        $verLast = ($cdProbe.Stdout | Select-Object -Last 1)
+        if ($cdProbe.ExitCode -eq 0 -and $verLast -and $verLast.Trim() -eq $cdVer) {
+            $cdFound = $cand
+            break
         }
-    } finally {
-        $ErrorActionPreference = $prevEA
     }
     if ($cdFound) {
         Write-Host "    cad-deliver-mcp v$cdVer ready ($cdFound)"

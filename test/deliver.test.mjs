@@ -1,13 +1,5 @@
-<<<<<<< HEAD
-// The delivery check is the part of this bundle that decides whether a job
-// holds up, so it gets its own test: one delivery that should pass, one that
-// should not, and an empty folder that must never pass.
-//
-// No NX and no Python: these are the checks that read bytes.
-=======
 // Delivery contract tests for `dsh-nx deliver` (upstream `cad-deliver-mcp`
 // delegation + NX STL extension + missing-package unknown/2 contract).
->>>>>>> a55c548 (Delegate deliver to cad-deliver-mcp with STL extension and unify half docs)
 import assert from "node:assert";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -21,11 +13,6 @@ import { resolveLayout } from "../lib/paths.mjs";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const CLI = path.join(HERE, "..", "bin", "dsh-nx.mjs");
 
-<<<<<<< HEAD
-function deliver(dir, extra = []) {
-  const out = path.join(dir, "delivery.json");
-  const res = spawnSync(process.execPath, [CLI, "deliver", dir, "--out", out, ...extra], { encoding: "utf8" });
-=======
 const resolvedPy = resolveDeliverPython(resolveLayout());
 assert.ok(
   resolvedPy.ok,
@@ -46,14 +33,11 @@ function deliver(dir, extra = [], extraEnv = {}) {
     encoding: "utf8",
     env: childEnv(extraEnv),
   });
->>>>>>> a55c548 (Delegate deliver to cad-deliver-mcp with STL extension and unify half docs)
   let report = null;
   if (fs.existsSync(out)) report = JSON.parse(fs.readFileSync(out, "utf8"));
   return { code: res.status, stdout: res.stdout, stderr: res.stderr, report };
 }
 
-<<<<<<< HEAD
-=======
 function deliverRaw(args, extraEnv = {}) {
   const res = spawnSync(process.execPath, [CLI, "deliver", ...args], {
     encoding: "utf8",
@@ -62,7 +46,6 @@ function deliverRaw(args, extraEnv = {}) {
   return { code: res.status, stdout: res.stdout, stderr: res.stderr };
 }
 
->>>>>>> a55c548 (Delegate deliver to cad-deliver-mcp with STL extension and unify half docs)
 function stepFile(target, schema, count, span) {
   const lines = [
     "ISO-10303-21;",
@@ -131,58 +114,6 @@ function pdfFile(target, widthPt, heightPt) {
   fs.writeFileSync(target, body, "latin1");
 }
 
-<<<<<<< HEAD
-const root = fs.mkdtempSync(path.join(os.tmpdir(), "dsh-nx-deliver-"));
-
-// 1. A delivery that holds up.
-const good = path.join(root, "good");
-fs.mkdirSync(good);
-stepFile(path.join(good, "part.step"), "AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 1 }", 300, 100);
-stlFile(path.join(good, "part.stl"));
-pdfFile(path.join(good, "part.pdf"), 420 / 25.4 * 72, 297 / 25.4 * 72);
-const goodRun = deliver(good, ["--require", "step,stl,pdf"]);
-assert.equal(goodRun.code, 0, `a complete delivery must pass:\n${goodRun.stdout}${goodRun.stderr}`);
-assert.equal(goodRun.report.verdict, "pass");
-assert.equal(goodRun.report.counts.failures, 0);
-const goodIds = goodRun.report.files.flatMap((file) => file.checks.map((check) => check.id));
-for (const id of ["step.schema", "step.bbox", "stl.triangles", "pdf.sheet", "pdf.text"]) {
-  assert.ok(goodIds.includes(id), `expected ${id} in ${goodIds}`);
-}
-assert.ok(
-  goodRun.report.files.every((file) => file.sha256 && file.sha256.length === 64),
-  "every checked file carries a sha256",
-);
-
-// 2. Wrong schema, no geometry, wrong sheet.
-const bad = path.join(root, "bad");
-fs.mkdirSync(bad);
-stepFile(path.join(bad, "flat.step"), "CONFIG_CONTROL_DESIGN", 40, 0);
-pdfFile(path.join(bad, "letter.pdf"), 8.5 * 72, 11 * 72);
-const badRun = deliver(bad);
-assert.equal(badRun.code, 1, "a delivery with no geometry must fail");
-const badIds = badRun.report.files.flatMap((file) => file.checks.filter((check) => !check.ok).map((check) => check.id));
-assert.ok(badIds.includes("step.entities"), `expected step.entities in ${badIds}`);
-assert.ok(badIds.includes("step.bbox"), `expected step.bbox in ${badIds}`);
-assert.ok(badIds.includes("pdf.sheet"), `expected pdf.sheet in ${badIds}`);
-
-// 3. An empty folder must never pass.
-const empty = path.join(root, "empty");
-fs.mkdirSync(empty);
-const emptyRun = deliver(empty);
-assert.equal(emptyRun.code, 1, "an empty folder must fail");
-assert.equal(emptyRun.report.verdict, "fail");
-
-// 4. --require names a kind that is not there.
-const partial = path.join(root, "partial");
-fs.mkdirSync(partial);
-stepFile(path.join(partial, "part.step"), "AUTOMOTIVE_DESIGN", 200, 50);
-const required = deliver(partial, ["--require", "pdf"]);
-assert.equal(required.code, 1, "--require pdf must fail when there is no PDF");
-assert.deepEqual(required.report.missing, ["pdf"]);
-
-fs.rmSync(root, { recursive: true, force: true });
-console.log("deliver: 4 cases behave as intended");
-=======
 const BUILD_DXF = String.raw`
 import os, sys, ezdxf
 base, name, mode = sys.argv[1], sys.argv[2], sys.argv[3]
@@ -373,4 +304,3 @@ try {
 } finally {
   fs.rmSync(root, { recursive: true, force: true });
 }
->>>>>>> a55c548 (Delegate deliver to cad-deliver-mcp with STL extension and unify half docs)

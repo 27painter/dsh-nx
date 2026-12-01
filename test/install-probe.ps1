@@ -93,8 +93,9 @@ try {
     New-Item -ItemType Directory -Force -Path $StubPipDir | Out-Null
     $MarkerEscaped = $PipMarker.Replace("\", "\\")
     Set-Content -LiteralPath (Join-Path $StubPipDir "__main__.py") -Encoding UTF8 -Value @"
-import pathlib, sys
-pathlib.Path("$MarkerEscaped").write_text(" ".join(sys.argv[1:]), encoding="utf-8")
+import sys
+with open("$MarkerEscaped", "a", encoding="utf-8") as handle:
+    handle.write(" ".join(sys.argv[1:]) + "\n")
 "@
 
     $env:USERPROFILE = $TmpHome
@@ -144,6 +145,7 @@ print(json.dumps({"installed": False}))
     $pipArgs = Get-Content -LiteralPath $PipMarker -Raw
     Assert-Contains $pipArgs "mcp>=2.2,<3" "Case 1 pip args (mcp)"
     Assert-Contains $pipArgs "pydantic>=2.12,<3" "Case 1 pip args (pydantic)"
+    Assert-Contains $pipArgs "cad-deliver-mcp==1.0.1" "Case 1 pip args (cad-deliver-mcp)"
     Assert-Contains $c1.Text "[4/5] NX_HOME" "Case 1 reached step 4"
     Assert-Contains $c1.Text "[5/5] Skill junctions" "Case 1 reached step 5"
     Assert-Contains $c1.Text "dsh-nx install complete" "Case 1 completed"

@@ -149,13 +149,8 @@ New-Item -ItemType Junction -Path $dst -Target $src
 | `lib/nx-root.mjs` + `lib/paths.mjs` | 77 + 71 | 「用哪个 NX」只有一处实现，以及布局默认值 |
 | `install.ps1` | 155 | venv、pinned 技能、junction、`NX_HOME` |
 | `lib/verify_journal.py` + `lib/verify.mjs` | 205 + 227 | 在 NX 里打开 `.prt`，报体数、面数、体积、质量、包围盒；`verify` 拿它和 `--expect-*` 比 |
-<<<<<<< HEAD
-| `lib/deliver.mjs` | 282 | 不开 NX 就能查交换文件：STEP 的 schema 与包围盒、STL 三角形、PDF 幅面与文字层 |
-| `lib/standards.json` | — | 半交付判定的取值表（从 `dsh-sw-cad` 复制，同源） |
-=======
-| `lib/deliver.mjs` + `lib/deliver-upstream.mjs` | 薄壳委托钉死版本的 `cad-deliver-mcp==1.0.1` 检查 STEP/PDF/DXF/DWG/模型存在性/review 报告，并合并 NX 独有的 STL 几何检查（`stl.*`） |
+| `lib/deliver.mjs` + `lib/deliver-upstream.mjs` | — | 薄壳委托钉死版本的 `cad-deliver-mcp==1.0.1` 检查 STEP/PDF/DXF/DWG/模型存在性/review 报告，并合并 NX 独有的 STL 几何检查（`stl.*`） |
 | `lib/standards.json` | — | **零件属性**半交付取值表，供 `verify --profile half` 核对（镜像自 PyPI `cad-deliver-mcp==1.0.1` 的 `src/cad_deliver/standards.json`，版本钉死在 `lib/upstream.json`） |
->>>>>>> a55c548 (Delegate deliver to cad-deliver-mcp with STL extension and unify half docs)
 | `examples/` | 4 个 journal | 体积自检、冒烟、零件、以及这个零件的 GB A3 工程图 |
 
 `bin/`、`lib/`、`install.ps1` 里的自有代码合计 1,402 行。
@@ -254,17 +249,12 @@ OK  11.4s  -> part.verify.json
 这是 NX 2406 上的真实零件，11.4 秒（含 NX 自己的启动）。`verify` 会写 `<零件名>.verify.json`：实测值、
 期望值、以及差在哪。
 
-<<<<<<< HEAD
-**`deliver` —— 查其他产物。** 不需要 NX：STEP 的 schema 与包围盒、STL 三角形、PDF 幅面与文字层，以及
-一句提醒——`.prt` 在那儿，但几何没被量过。
-=======
 **`deliver` —— 查其他产物。** 不需要 NX：把 STEP、PDF（PyMuPDF）、DXF（`ezdxf`）、DWG、原生模型存在性、
 review 报告和 GB 规则（`LEGACY_COMPAT` / `GB_T_TIER1` / `GEOMETRY_ONLY`）委托给钉死版本的
 `cad-deliver-mcp==1.0.1`（按 `NX_DELIVER_PYTHON` → `venv-solidworks` → `venv-nx` → `python` 顺序找解释器），
 并把 NX 独有的 STL 检查（`stl.parsed`、`stl.triangles`、`stl.bbox`）合并进 `delivery.json`。
 未装 `cad-deliver-mcp` 时**绝不静默降级**，写出 `verdict: "unknown"`（`cad_deliver.imported`）并以
 exit `2` 退出。完整检查项、退出码以及与 `cad-deliver-mcp` / `dsh-sw-cad` 的对照见 [`docs/delivery.md`](docs/delivery.md)。
->>>>>>> a55c548 (Delegate deliver to cad-deliver-mcp with STL extension and unify half docs)
 
 ```powershell
 dsh-nx deliver D:\nx-work --require pdf,step,stl
@@ -276,17 +266,6 @@ pdf     sw_test.pdf  48236 B
   ok   pdf.sheet             297 x 420 mm (A3)
   ok   pdf.text              412 characters of extractable text
 stl     sw_test.stl  67284 B
-<<<<<<< HEAD
-  ok   stl.triangles      1344 triangle(s)
-  ok   stl.bbox           bounding box 101.00 x 50.00 x 32.00
-part    sw_test.prt  204099 B
-  warn part.unverified    geometry not read: run `dsh-nx verify` to measure it
-```
-
-**两种模式。** `normal`（默认）查文件本身。`half` 另外要求零件上写的材料、配合、表面处理取自
-`lib/standards.json`；在 NX 里它们通常是部件属性或命名表达式，所以从零件读，而不是从图纸读。没赋材料的
-零件会失败——这正是 NX 自己报的 `NX_MaterialMissingAssignments=TRUE`。
-=======
   ok   stl.parsed            binary STL
   ok   stl.triangles         1344 triangle(s)
   ok   stl.bbox              bounding box 101.00 x 50.00 x 32.00
@@ -304,7 +283,6 @@ verdict: pass  (0 failure(s), 1 warning(s), 0 not checked)  -> D:\nx-work\delive
   对照 `lib/standards.json` 查材料（没赋材料报 `NX_MaterialMissingAssignments=TRUE`）、配合和 `Ra`。
 - **图纸级 `half`（`dsh-nx deliver --profile half` 与 `dsh-sw-cad deliver --profile half`）**：委托
   `cad-deliver-mcp --profile half` 从 **DXF/DWG 图纸文字层**核对材料、配合与 `Ra`（并提醒 `.prt` 属性核对需跑 `dsh-nx verify --profile half`）。
->>>>>>> a55c548 (Delegate deliver to cad-deliver-mcp with STL extension and unify half docs)
 
 ```powershell
 dsh-nx mode half      # 设一次，之后 verify（零件级 half）与 deliver（图纸级 half）自动沿用

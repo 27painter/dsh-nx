@@ -2,6 +2,24 @@
 
 All notable changes to `dsh-nx` are documented in this file.
 
+## [1.4.1] - 2026-12-01
+
+Fixes the broken `1.4.0` merge release where unresolved conflict markers and silently dropped lines made the CLI and CI unrunnable.
+
+### Fixed
+- **Resolved all 19 merge conflict markers across 6 files**: `lib/deliver.mjs`, `bin/dsh-nx.mjs`, `test/deliver.test.mjs`, `README.md`, `README.zh.md`, and `.github/workflows/check.yml`.
+- **Restored dropped declarations and profile handling**: restored `let profile = "normal";` in `lib/deliver.mjs` (preventing `ReferenceError`), restored `--profile=` detection in `bin/dsh-nx.mjs` (`verify` and `deliver`) and `lib/verify.mjs`, and kept PR #1's `NX 12, 2406, 2506 and 2512` / `--cwd` updates.
+- **Restored `cadDeliver` pin & provenance**: restored `cadDeliver` (`cad-deliver-mcp==1.0.1`) in `lib/upstream.json`, `lib/standards.json` `_source`, `docs/` in `package.json` `files`, and SHA-pinned GitHub Actions in `.github/workflows/check.yml`.
+- **Installer & regression test alignment (`install.ps1`, `test/install-probe.ps1`)**: unified the `cad-deliver-mcp` check in `install.ps1` to use `Invoke-NativeQuiet`, and updated `test/install-probe.ps1` stub `pip` recording to append so both `mcp`/`pydantic` and `cad-deliver-mcp==1.0.1` installs are asserted.
+
+### Added
+- **Anti-regression guards**: added `test/no-conflicts.test.mjs`, added a `No merge conflict markers` step at the start of `.github/workflows/check.yml`, wired `test/no-conflicts.test.mjs` into `npm test`, and added `preversion` / `prepublishOnly` hooks running `npm test` before tagging or publishing.
+
+## [1.4.0] - 2026-11-30 (deprecated — broken build)
+
+- **Do not use**: `v1.4.0` shipped with unresolved git merge conflict markers (`d09f8d2`). Upgrade to `1.4.1`.
+- Intended changes included in `1.4.1`: tri-state `deliver` verdict (`pass` / `fail` / `unknown` exit `2`, usage/path exit `3`), delegation to pinned `cad-deliver-mcp==1.0.1` via `lib/deliver-upstream.mjs` with NX STL checks (`stl.*`), `docs/delivery.md`, and unified part-level vs drawing-level `half` qualifiers.
+
 ## [1.3.1] - 2026-11-30
 
 Fixes [issue #1](https://github.com/27painter/dsh-nx/issues/1).
