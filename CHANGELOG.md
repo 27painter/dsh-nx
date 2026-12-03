@@ -2,6 +2,12 @@
 
 All notable changes to `dsh-nx` are documented in this file.
 
+## [1.4.2] - 2026-12-03
+
+### Fixed
+- **Installer documentation (`README.md`, `README.zh.md`)**: Removed the nonexistent `-Force` flag from `install.ps1` usage examples and documented `-Check` (read-only check; exits `1` when something is missing).
+- **Upstream skill patch status (`README.md`, `README.zh.md`, `THIRD-PARTY-NOTICES.md`)**: Clarified that `install.ps1` currently extracts the unmodified `EVOL233awa/nxopen-journal` (`4b77d88`) archive and that release-aware patches for `SKILL.md` and `scripts/check_journal.py` are not yet applied by the installer (planned for `1.5.0`).
+
 ## [1.4.1] - 2026-12-01
 
 Fixes the broken `1.4.0` merge release where unresolved conflict markers and silently dropped lines made the CLI and CI unrunnable.

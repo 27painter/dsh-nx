@@ -32,16 +32,10 @@ No upstream logic was rewritten beyond what those changes require.
 - Where: fetched by `install.ps1` into `<BaseDir>\dsh-skills\nxopen-journal`, then junctioned into
   `~/.dsh/skills` and `~/.codex/skills`
 
-Not vendored: nothing of it is in this repository, and nothing of it is redistributed. Two of its
-files are patched in place after the fetch, because it was written for NX 12 only:
-
-| file | change |
-|---|---|
-| `SKILL.md` | the interpreter guidance now lists 3.6.1 / 3.10 / 3.12 per release instead of stating 3.6.1 as a fact |
-| `scripts/check_journal.py` | the API traps are version-gated (`--python-version`, `--print-python`) instead of unconditional |
-
-Those two patches are local and have not been merged upstream. If the upstream adopts them, the patch
-step becomes a no-op rather than a divergence.
+Not vendored: nothing of it is in this repository, and nothing of it is redistributed. `install.ps1`
+currently extracts the unmodified upstream archive (`4b77d88`, written for NX 12 / Python 3.6.1).
+Installer-applied patches for `SKILL.md` and `scripts/check_journal.py` are **not yet shipped in the
+installer** (planned for 1.5.0).
 
 ## What this repository adds
 

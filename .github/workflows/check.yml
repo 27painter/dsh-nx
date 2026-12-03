@@ -151,3 +151,9 @@ jobs:
 
       - name: Delivery contract tests
         run: node test/deliver.test.mjs
+
+      - name: Install sidecar dependencies for handshake test
+        run: python -m pip install --disable-pip-version-check "mcp>=2.2,<3" "pydantic>=2.12,<3"
+
+      - name: MCP stdio handshake and schema budget (no NX needed)
+        run: node test/serve-handshake.mjs

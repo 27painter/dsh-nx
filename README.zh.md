@@ -23,7 +23,7 @@ NXOpen 跑在 NX 进程内，所以自动化的唯一办法是起一个批处理
 | 一套运行时覆盖 **2406、2506、2512 与 12** | 上游桥要求 Python 3.10+，NX 12 够不着，而且每个版本都得单独配 | 五个模块 1,785 行移植到 3.6.1 并向后打垫片；一套代码，三个版本上都是同一组 16 个工具 |
 | 知道机器上是**哪个 NX** | 查注册表，或者靠猜 | `probe.py`：列出每一份安装、各自的解释器、以及 `verified` / `expected` 标签 |
 | 把它**装上** | 克隆、建 venv、做 junction、设 `NX_HOME`、配许可目录，全手工 | `install.ps1` + `doctor`，后者会指出唯一出错的那一处 |
-| 让 agent 会写 NXOpen | 一份把版本写死在文字里的技能 | 同一份技能，解释器指引和 API 检查都跟着版本走 |
+| 让 agent 会写 NXOpen | 一份把版本写死在文字里的技能 | 由 `install.ps1` 拉取 pinned 上游技能并 junction 进 dsh / Codex（按版本适配的技能补丁计划在 1.5.0 落地） |
 
 前两行是这个仓库存在的理由，后三行是它能在真机器上跑起来、而不只是演示的原因。
 
@@ -50,7 +50,8 @@ dsh-nx install
 
 ```powershell
 .\install.ps1
-.\install.ps1 -BaseDir "E:\cad" -Force      # 换位置 / 重建
+.\install.ps1 -BaseDir "E:\cad"             # 换位置（venv 已存在会复用）
+.\install.ps1 -Check                        # 只读；缺东西时退出码 1
 ```
 
 npm 上这个包装的是 CLI 和安装器，不是预编译好的 NX sidecar——第一次 `dsh-nx install` 仍然要建 venv、取回 pinned 技能。
@@ -173,6 +174,26 @@ New-Item -ItemType Junction -Path $dst -Target $src
 
   agent ──nx_* 工具──▶ dsh-nx 插件 ──stdio──▶ sidecar（venv-nx）──回环──▶ 批处理 NX
 ```
+
+## 上下文成本
+
+工具 schema 在第一次请求前就要占用上下文，按 `tools/list` 线上 JSON 响应计量（`cl100k_base` 分词）：
+
+| 配置 | 工具数 | 线上字节 | token |
+|---|---:|---:|---:|
+| 默认（未设 `NX_ENABLE_MCP`） | 0 | 0 B | **0** |
+| 开启工具（`NX_ENABLE_MCP=1`，改前带 `outputSchema`） | 16 | 14,524 B | 3,364 |
+| 开启工具（`NX_ENABLE_MCP=1`，当前） | 16 | 5,292 B | **1,216**（−64%） |
+
+两项刻意取舍：
+
+- **默认实际付 0。** 未设置 `NX_ENABLE_MCP=1` 时不注册 MCP 行，走技能或 `run-journal` 路线的用户不会为工具
+  schema 付费。
+- **不上 discovery 模式（`search_tools` / `call_tool`）。** 目前只有 16 个工具，套一层 discovery 会多一次往返
+  和一层失败点，收益仅 ~500–700 token；工具数超过 30 再议。
+
+`node test/serve-handshake.mjs`（无需 NX 即可在 CI 运行）负责守住这 16 个工具名、零 `outputSchema` 以及线上
+字节/token 预算。
 
 ## 示例
 
@@ -332,10 +353,8 @@ NX 12 的程序集重编，而加载未签名 DLL 需要 NX Open .NET 作者许�
 
 **技能 —— [`EVOL233awa/nxopen-journal`](https://github.com/EVOL233awa/nxopen-journal) 的
 `4b77d88`（v1.3.0），MIT。** 作者是另一个人，不是这个账号。安装时以 zip 取回并 junction 进来；
-不 vendor，所以你拿到的是他们当前的代码，著作权也归他们。其中两个文件在本地打了补丁，因为它原本
-只面向 NX 12：`SKILL.md` 现在按版本列出解释器，而不是把 3.6.1 当成事实；`check_journal.py` 接受
-目标版本（`--python-version`、`--print-python`），而不是无条件把 3.8+ 的 API 判成错误。这两处补丁
-只在本机，没有合进上游。
+不 vendor，所以你拿到的是上游原始代码，著作权也归他们。上游原本面向 NX 12（3.6.1），针对
+`SKILL.md` 与 `check_journal.py` 的版本适配补丁**目前未随安装器落地**，见 1.5.0。
 
 **其余部分**——执行器、探测、安装器、MCP 行、示例——都是本仓库写的。同样的划分（带 commit 与许可证
 路径）也写在 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。

@@ -87,61 +87,63 @@ def create_certified_server(
             tool_error = NXToolError("NX_PATH_OUTSIDE_WORKSPACE", str(error))
             raise MCPToolError(json.dumps(tool_error.as_dict(), ensure_ascii=False)) from error
 
-    @mcp.tool(annotations=ToolAnnotations(read_only_hint=True, destructive_hint=False))
+    # structured_output=False is a 16-tool context-cost bill (~3,364 -> ~1,216 tokens),
+    # not a feature switch: keep return type annotations intact for runtime/type checking.
+    @mcp.tool(annotations=ToolAnnotations(read_only_hint=True, destructive_hint=False), structured_output=False)
     async def nx_status() -> StatusResult:
         """Report bridge, NX version, active part, and its native units (mm/inch)."""
         return StatusResult(**await call("nx_status", {}))
 
-    @mcp.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False))
+    @mcp.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False), structured_output=False)
     async def nx_create_part(path: str, units: Literal["mm", "inch"] = "mm") -> PartResult:
         """Create a part inside the configured workspace."""
         return PartResult(
             **await call("nx_create_part", {"path": resolve_path(path), "units": units})
         )
 
-    @mcp.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False))
+    @mcp.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False), structured_output=False)
     async def nx_open_part(path: str) -> PartResult:
         """Open a part from the configured workspace."""
         return PartResult(**await call("nx_open_part", {"path": resolve_path(path)}))
 
-    @mcp.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=True))
+    @mcp.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=True), structured_output=False)
     async def nx_save_part() -> OperationResult:
         """Save the active work part."""
         return OperationResult(**await call("nx_save_part", {}))
 
-    @mcp.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=True))
+    @mcp.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=True), structured_output=False)
     async def nx_close_part(save: bool = True) -> OperationResult:
         """Close the active work part, optionally saving it first."""
         return OperationResult(**await call("nx_close_part", {"save": save}))
 
-    @mcp.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=True))
+    @mcp.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=True), structured_output=False)
     async def nx_export_step(path: str) -> ExportResult:
         """Export the active work part as STEP inside the configured workspace."""
         return ExportResult(**await call("nx_export_step", {"path": resolve_path(path)}))
 
-    @mcp.tool(annotations=ToolAnnotations(read_only_hint=True, destructive_hint=False))
+    @mcp.tool(annotations=ToolAnnotations(read_only_hint=True, destructive_hint=False), structured_output=False)
     async def nx_list_sketches() -> ObjectListResult:
         """List sketches in the active work part."""
         return ObjectListResult(**await call("nx_list_sketches", {}))
 
-    @mcp.tool(annotations=ToolAnnotations(read_only_hint=True, destructive_hint=False))
+    @mcp.tool(annotations=ToolAnnotations(read_only_hint=True, destructive_hint=False), structured_output=False)
     async def nx_list_bodies() -> ObjectListResult:
         """List bodies in the active work part."""
         return ObjectListResult(**await call("nx_list_bodies", {}))
 
-    @mcp.tool(annotations=ToolAnnotations(read_only_hint=True, destructive_hint=False))
+    @mcp.tool(annotations=ToolAnnotations(read_only_hint=True, destructive_hint=False), structured_output=False)
     async def nx_list_features() -> ObjectListResult:
         """List features in the active work part."""
         return ObjectListResult(**await call("nx_list_features", {}))
 
-    @mcp.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False))
+    @mcp.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False), structured_output=False)
     async def nx_create_sketch(
         plane: Literal["XY", "XZ", "YZ"] = "XY", name: str | None = None
     ) -> ObjectResult:
         """Create and activate a sketch on a principal datum plane."""
         return ObjectResult(**await call("nx_create_sketch", {"plane": plane, "name": name}))
 
-    @mcp.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False))
+    @mcp.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False), structured_output=False)
     async def nx_sketch_line(sketch_id: str, start: Point2D, end: Point2D) -> ObjectResult:
         """Add a line to an explicit sketch reference, using the work part's native units."""
         return ObjectResult(
@@ -151,7 +153,7 @@ def create_certified_server(
             )
         )
 
-    @mcp.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False))
+    @mcp.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False), structured_output=False)
     async def nx_sketch_rectangle(
         sketch_id: str, corner1: Point2D, corner2: Point2D
     ) -> ObjectListResult:
@@ -167,12 +169,12 @@ def create_certified_server(
             )
         )
 
-    @mcp.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False))
+    @mcp.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False), structured_output=False)
     async def nx_finish_sketch(sketch_id: str) -> ObjectResult:
         """Deactivate and finish an explicit sketch reference."""
         return ObjectResult(**await call("nx_finish_sketch", {"sketch_id": sketch_id}))
 
-    @mcp.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False))
+    @mcp.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False), structured_output=False)
     async def nx_extrude(
         sketch_id: str,
         distance: Annotated[float, Field(gt=0, allow_inf_nan=False)],
@@ -186,12 +188,12 @@ def create_certified_server(
             )
         )
 
-    @mcp.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=True))
+    @mcp.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=True), structured_output=False)
     async def nx_undo() -> OperationResult:
         """Undo the last visible NX MCP operation."""
         return OperationResult(**await call("nx_undo", {}))
 
-    @mcp.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False))
+    @mcp.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False), structured_output=False)
     async def nx_fit_view() -> OperationResult:
         """Fit the active modeling view."""
         return OperationResult(**await call("nx_fit_view", {}))

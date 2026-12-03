@@ -24,7 +24,7 @@ the journal did what it was asked, a probe that keeps the releases apart — and
 | one runtime across **2406, 2506, 2512 and 12** | the upstream bridge requires Python 3.10+, so NX 12 is out of reach and every release needs its own setup | 1,785 lines ported down to 3.6.1 and shimmed forward; one codebase, 16 tools on all three |
 | know **which NX** is on the machine | read the registry, or guess | `probe.py`: every install, its interpreter, and a `verified` / `expected` label |
 | **install** it | clone, venv, junctions, `NX_HOME`, licence dirs, by hand | `install.ps1` + `doctor`, which names the one thing that is wrong |
-| NXOpen knowledge for an agent | a skill pinned to NX 12, with the release baked into the text | the same skill, with the interpreter guidance and API checks following the release |
+| NXOpen knowledge for an agent | a skill pinned to NX 12, with the release baked into the text | fetched and junctioned into dsh / Codex by `install.ps1` (release-aware skill patches planned for 1.5.0) |
 
 The first two rows are the reason this exists. The other three are what makes it usable on a real
 machine rather than in a demo.
@@ -53,7 +53,8 @@ dsh-nx install
 
 ```powershell
 .\install.ps1
-.\install.ps1 -BaseDir "E:\cad" -Force      # different location / rebuild
+.\install.ps1 -BaseDir "E:\cad"             # different location (reuses an existing venv)
+.\install.ps1 -Check                        # read-only; exit 1 when something is missing
 ```
 
 The npm package carries the CLI and the installer, not a prebuilt NX sidecar: the first `dsh-nx install`
@@ -183,6 +184,28 @@ wait for a CAD application.
 
   agent ──nx_* tools──▶ dsh-nx plugin ──stdio──▶ sidecar (venv-nx) ──loopback──▶ batch NX
 ```
+
+## Context cost
+
+Tool schemas are paid for before the first request, so keeping the catalog compact matters. Measured on
+the `tools/list` JSON-RPC response on the wire (`cl100k_base` tokenizer):
+
+| configuration | tools | wire bytes | tokens |
+|---|---:|---:|---:|
+| default (`NX_ENABLE_MCP` unset) | 0 | 0 B | **0** |
+| opt-in (`NX_ENABLE_MCP=1`, before `structured_output=False`) | 16 | 14,524 B | 3,364 |
+| opt-in (`NX_ENABLE_MCP=1`, current) | 16 | 5,292 B | **1,216** (−64%) |
+
+Two deliberate choices:
+
+- **Default cost is 0.** The MCP row stays off unless `NX_ENABLE_MCP=1` is set, so users on the skill
+  or `run-journal` routes pay no tool-schema tokens at all.
+- **No discovery wrapper (`search_tools` / `call_tool`).** With 16 tools, hiding them behind discovery
+  would add an extra tool round-trip and another failure layer to save only ~500–700 tokens. That
+  trade-off will be revisited if the tool surface grows past 30 tools.
+
+`node test/serve-handshake.mjs` (which runs in CI without NX) enforces the 16-tool surface, zero
+`outputSchema` bloat, and the wire-size / token budget.
 
 ## Worked examples
 
@@ -353,11 +376,9 @@ unsigned DLL needs an NX Open .NET author licence. Five modules — `bridge_jour
 
 **The skill — [`EVOL233awa/nxopen-journal`](https://github.com/EVOL233awa/nxopen-journal) at
 `4b77d88` (v1.3.0), MIT.** A different author, not this account. Fetched at install time as a zip and
-junctioned in; not vendored, so you get their current code and they keep the copyright. Two of its
-files are patched locally, because it was written for NX 12 only: `SKILL.md` now lists the interpreter
-per release instead of stating 3.6.1, and `check_journal.py` takes a target version
-(`--python-version`, `--print-python`) instead of flagging 3.8+ APIs unconditionally. Those patches
-are local and unmerged.
+junctioned in; not vendored, so you get the unmodified upstream archive and they keep the copyright.
+Because upstream targets NX 12 (Python 3.6.1), local patches for `SKILL.md` and `check_journal.py`
+are **not yet applied by `install.ps1`** (planned for 1.5.0).
 
 **Everything else** — the executor, the probe, the installer, the MCP row, the examples — is written
 here. [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) has the same split with commit hashes and
