@@ -32,10 +32,21 @@ No upstream logic was rewritten beyond what those changes require.
 - Where: fetched by `install.ps1` into `<BaseDir>\dsh-skills\nxopen-journal`, then junctioned into
   `~/.dsh/skills` and `~/.codex/skills`
 
-Not vendored: nothing of it is in this repository, and nothing of it is redistributed. `install.ps1`
-currently extracts the unmodified upstream archive (`4b77d88`, written for NX 12 / Python 3.6.1).
-Installer-applied patches for `SKILL.md` and `scripts/check_journal.py` are **not yet shipped in the
-installer** (planned for 1.5.0).
+Not vendored: nothing of it is in this repository, and nothing of it is redistributed. After
+extracting the pinned archive (`4b77d88`), `install.ps1` applies four idempotent patches from
+[`patches/nxopen-journal/apply_patches.py`](patches/nxopen-journal/apply_patches.py) because upstream
+was written for NX 12 only:
+
+| file | change |
+|---|---|
+| `SKILL.md` | lists 3.6.1 / 3.10 / 3.12 per NX release and documents `--python-version` / `--print-python` |
+| `scripts/check_journal.py` | adds `--python-version`, `--print-python`, and version-gated API traps |
+| `agents/openai.yaml` | updates release scope to NX 12 / 2406 / 2506 |
+| `scripts/tests/verify_check_rules.py` | adds a 3.10 version-gating selftest |
+
+Those patches are applied locally at install time with `--check` drift detection (`dsh-nx doctor`) and
+have not been merged upstream. If upstream adopts them, the patch step becomes a no-op rather than a
+divergence.
 
 ## What this repository adds
 

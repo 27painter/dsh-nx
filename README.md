@@ -24,7 +24,7 @@ the journal did what it was asked, a probe that keeps the releases apart — and
 | one runtime across **2406, 2506, 2512 and 12** | the upstream bridge requires Python 3.10+, so NX 12 is out of reach and every release needs its own setup | 1,785 lines ported down to 3.6.1 and shimmed forward; one codebase, 16 tools on all three |
 | know **which NX** is on the machine | read the registry, or guess | `probe.py`: every install, its interpreter, and a `verified` / `expected` label |
 | **install** it | clone, venv, junctions, `NX_HOME`, licence dirs, by hand | `install.ps1` + `doctor`, which names the one thing that is wrong |
-| NXOpen knowledge for an agent | a skill pinned to NX 12, with the release baked into the text | fetched and junctioned into dsh / Codex by `install.ps1` (release-aware skill patches planned for 1.5.0) |
+| NXOpen knowledge for an agent | a skill pinned to NX 12, with the release baked into the text | same skill, patched at install time with per-release Python guidance and version-gated checks (`--python-version`) |
 
 The first two rows are the reason this exists. The other three are what makes it usable on a real
 machine rather than in a demo.
@@ -98,17 +98,20 @@ At this point the **skill** works. The **MCP tools** also need the plugin row be
 
 ### The plugin row
 
-What was done on the development machine: a junction into the profile, a dependency entry, and a
-bundle entry. `dsh plugin --profile desktop add link:<path>` is the pnpm equivalent.
+Add the plugin and run one command to install the venv, skill, patches, and junctions:
+
+```powershell
+dsh plugin --profile desktop add dsh-nx
+dsh-nx setup
+dsh-nx doctor
+```
+
+Manual steps (used when developing from a local checkout or troubleshooting):
+`dsh plugin --profile desktop add link:<path>`, plus a junction for `@deepseek-ai/dsh-mcp-client` if
+loading via `link:`:
 
 ```powershell
 New-Item -ItemType Junction -Path "$env:USERPROFILE\.dsh\profiles\desktop\node_modules\dsh-nx" -Target "D:\path\to\dsh-nx"
-```
-
-A plugin reached through a `link:` resolves bare imports from its **real** path, so
-`@deepseek-ai/dsh-mcp-client` must be reachable from there or the plugin fails at load:
-
-```powershell
 $src = "$env:APPDATA\npm\node_modules\@deepseek-ai\dsh\node_modules\@deepseek-ai\dsh-mcp-client"
 $dst = "D:\path\to\dsh-nx\node_modules\@deepseek-ai\dsh-mcp-client"
 New-Item -ItemType Directory -Force -Path (Split-Path $dst) | Out-Null
@@ -116,6 +119,8 @@ New-Item -ItemType Junction -Path $dst -Target $src
 ```
 
 Then `"dsh-nx": "link:D:/path/to/dsh-nx"` in `dependencies` and `"dsh-nx"` in `dsh.profile.bundles`.
+Verbatim upstream manual install instructions (for troubleshooting only) are archived in
+[`docs/upstream-install.md`](docs/upstream-install.md).
 
 ## Status
 
@@ -154,10 +159,10 @@ and 2512 execute the same code with the shims inert, and NX 12 runs it too.
 | `nxsrc/nx_mcp/nx_bridge.py` + `bridge.py` | 766 + 872 | the ported core: session, JSON-RPC over loopback, 16 tool implementations |
 | `lib/run-journal.mjs` | 411 | the executor: resolve NX, run, judge, kill |
 | `lib/probe.py` | 243 | finds every NX install and labels what each one can do |
-| `bin/dsh-nx.mjs` | 429 | `install` / `doctor` / `where` / `serve` / `run-journal` / `verify` / `deliver` / `mode` / `bridge-start` / `bridge-stop` |
+| `bin/dsh-nx.mjs` | — | `setup` / `install` / `doctor` / `where` / `serve` / `run-journal` / `verify` / `deliver` / `mode` / `bridge-start` / `bridge-stop` / `version` |
 | `lib/capture.mjs` | 74 | runs a child through a file descriptor instead of a pipe |
 | `lib/nx-root.mjs` + `lib/paths.mjs` | 77 + 71 | one resolver for "which NX", and the layout defaults |
-| `install.ps1` | 155 | venv, the pinned skill, the junctions, `NX_HOME` |
+| `install.ps1` + `patches/nxopen-journal/` | — | venv, the pinned skill, idempotent release-awareness patches, the junctions, `NX_HOME` |
 | `lib/verify_journal.py` + `lib/verify.mjs` | 205 + 227 | opens a `.prt` inside NX and reports bodies, faces, volume, mass and bounding box; `verify` compares them with `--expect-*` |
 | `lib/deliver.mjs` + `lib/deliver-upstream.mjs` | — | thin shell delegating STEP/PDF/DXF/DWG/model/review checks to pinned `cad-deliver-mcp==1.0.1`, plus NX STL extension checks (`stl.*`) |
 | `lib/standards.json` | — | the **part-attribute** half-delivery value table `verify --profile half` judges against (mirrors `cad-deliver-mcp==1.0.1` `src/cad_deliver/standards.json`, pinned in `lib/upstream.json`) |
@@ -376,9 +381,12 @@ unsigned DLL needs an NX Open .NET author licence. Five modules — `bridge_jour
 
 **The skill — [`EVOL233awa/nxopen-journal`](https://github.com/EVOL233awa/nxopen-journal) at
 `4b77d88` (v1.3.0), MIT.** A different author, not this account. Fetched at install time as a zip and
-junctioned in; not vendored, so you get the unmodified upstream archive and they keep the copyright.
-Because upstream targets NX 12 (Python 3.6.1), local patches for `SKILL.md` and `check_journal.py`
-are **not yet applied by `install.ps1`** (planned for 1.5.0).
+junctioned in; not vendored, so you get their code and they keep the copyright. Because upstream
+targets NX 12 only, `install.ps1` applies four idempotent patches from
+[`patches/nxopen-journal/apply_patches.py`](patches/nxopen-journal/apply_patches.py) right after
+extraction (`SKILL.md` lists 3.6.1 / 3.10 / 3.12 per release, `scripts/check_journal.py` accepts
+`--python-version` and `--print-python`, `agents/openai.yaml` covers 12 / 2406 / 2506, and
+`verify_check_rules.py` tests 3.10 gating). `dsh-nx doctor` verifies patch status and reports drift.
 
 **Everything else** — the executor, the probe, the installer, the MCP row, the examples — is written
 here. [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) has the same split with commit hashes and

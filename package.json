@@ -1,6 +1,6 @@
 {
   "name": "dsh-nx",
-  "version": "1.4.2",
+  "version": "1.5.0",
   "description": "Siemens NX (12, 2406, 2506, 2512) for dsh and Codex: installs a pinned NXOpen journal skill and wraps run_journal.exe so an agent can tell success from failure.",
   "license": "MIT",
   "type": "module",
@@ -14,6 +14,7 @@
     "nxsrc/",
     "examples/",
     "docs/",
+    "patches/",
     "cordis.patch.yml",
     "install.ps1",
     "README.md",
@@ -49,7 +50,7 @@
   },
   "scripts": {
     "check": "node bin/dsh-nx.mjs doctor",
-    "test": "node test/no-conflicts.test.mjs && node test/plugin.test.mjs && node test/deliver.test.mjs && node test/run-journal.test.mjs",
+    "test": "node test/no-conflicts.test.mjs && node test/plugin.test.mjs && node test/patches.test.mjs && node test/verify.test.mjs && node test/mode.test.mjs && node test/deliver.test.mjs && node test/run-journal.test.mjs",
     "test:serve": "node test/serve-handshake.mjs",
     "preversion": "npm test",
     "prepublishOnly": "npm test"

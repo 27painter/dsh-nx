@@ -21,6 +21,7 @@ const say = (m) => console.error(`${LOG} ${m}`);
 
 const NXSRC = path.join(PKG_ROOT, "nxsrc");
 const JOURNAL = path.join(NXSRC, "bridge_journal.py");
+const PATCH_SCRIPT = path.join(PKG_ROOT, "patches", "nxopen-journal", "apply_patches.py");
 
 function die(msg) {
   say(msg);
@@ -107,6 +108,74 @@ function bridgePaths(layout) {
   };
 }
 
+function recordLayoutConfig(layout) {
+  fs.mkdirSync(path.dirname(configPath()), { recursive: true });
+  fs.writeFileSync(
+    configPath(),
+    JSON.stringify({ baseDir: layout.baseDir, nxHome: layout.nxHome || undefined }, null, 2) + "\n",
+    "utf8",
+  );
+  say(`recorded ${configPath()}`);
+}
+
+function readSkillMeta(layout) {
+  const metaPath = path.join(layout.skillDir, "dsh-nx-skill.json");
+  if (!exists(metaPath)) return null;
+  try {
+    return JSON.parse(fs.readFileSync(metaPath, "utf8").replace(/^\uFEFF/, ""));
+  } catch {
+    return null;
+  }
+}
+
+function checkSkillPatches(layout) {
+  if (!exists(layout.skillFile)) {
+    return { state: "missing", detail: "skill not installed", checked: false };
+  }
+  if (!exists(PATCH_SCRIPT)) {
+    return { state: "unavailable", detail: "patch script missing", checked: false };
+  }
+  const venv = venvPython(layout);
+  const candidates = [];
+  if (exists(venv)) candidates.push(venv);
+  if (layout.python && layout.python !== venv) candidates.push(layout.python);
+  if (!candidates.includes("python")) candidates.push("python");
+
+  for (const py of candidates) {
+    const res = spawnSync(py, [PATCH_SCRIPT, "--skill-dir", layout.skillDir, "--check", "--json"], {
+      encoding: "utf8",
+      env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" },
+      timeout: 10000,
+    });
+    if (res.error && res.error.code === "ENOENT") continue;
+    const raw = (res.stdout || "").trim().split(/\r?\n/).pop();
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.status) {
+          const broken = (parsed.patches || [])
+            .filter((p) => p.state !== "present")
+            .map((p) => `${p.target}: ${p.state}`)
+            .join(", ");
+          return {
+            state: parsed.status,
+            detail: broken || "all 4 release-awareness patches present",
+            checked: true,
+          };
+        }
+      } catch {
+        // fall through to unavailable
+      }
+    }
+    return {
+      state: "unavailable",
+      detail: (res.stderr || res.error?.message || `exit ${res.status}`).trim(),
+      checked: false,
+    };
+  }
+  return { state: "unavailable", detail: "python interpreter not found", checked: false };
+}
+
 // ---------------------------------------------------------------- install
 function cmdInstall() {
   const layout = resolveLayout();
@@ -118,13 +187,30 @@ function cmdInstall() {
     { stdio: "inherit" },
   );
   if (res.status !== 0) die(`install.ps1 failed with exit code ${res.status}`);
-  fs.mkdirSync(path.dirname(configPath()), { recursive: true });
-  fs.writeFileSync(
-    configPath(),
-    JSON.stringify({ baseDir: layout.baseDir, nxHome: layout.nxHome || undefined }, null, 2) + "\n",
-    "utf8",
+  recordLayoutConfig(layout);
+}
+
+// ------------------------------------------------------------------ setup
+function cmdSetup() {
+  const layout = resolveLayout();
+  const ps = path.join(PKG_ROOT, "install.ps1");
+  if (!exists(ps)) die(`install.ps1 missing from the package: ${ps}`);
+
+  say(`checking environment (base ${layout.baseDir})...`);
+  const check = spawnSync(
+    "powershell",
+    ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ps, "-BaseDir", layout.baseDir, "-Check"],
+    { stdio: "inherit" },
   );
-  say(`recorded ${configPath()}`);
+  if (check.status !== 0) {
+    say("missing pieces detected; running install.ps1...");
+    cmdInstall();
+  } else {
+    if (!exists(configPath())) recordLayoutConfig(layout);
+    say("environment already installed and verified");
+  }
+  say("next: run `dsh-nx doctor` to verify NX, venv, skill version, and patches");
+  say("optional: set NX_ENABLE_MCP=1 before starting dsh to enable the 16 nx_* MCP tools");
 }
 
 // ----------------------------------------------------------------- doctor
@@ -180,8 +266,16 @@ function cmdDoctor() {
     }
   }
   const venv = venvPython(layout);
-  say(`venv-nx   ${exists(venv) ? venv : "missing (run: dsh-nx install)"}`);
-  say(`skill     ${exists(layout.skillFile) ? layout.skillDir : "missing (run: dsh-nx install)"}`);
+  say(`venv-nx   ${exists(venv) ? venv : "missing (run: dsh-nx setup)"}`);
+  const skillMeta = readSkillMeta(layout);
+  const patchStatus = checkSkillPatches(layout);
+  if (exists(layout.skillFile)) {
+    const upstreamTag = skillMeta && skillMeta.upstreamShort ? `upstream ${skillMeta.upstreamShort}` : "upstream unknown";
+    say(`skill     ${layout.skillDir}  ${upstreamTag}  patches ${patchStatus.state}`);
+  } else {
+    say("skill     missing (run: dsh-nx setup)");
+  }
+  say(`patches   ${patchStatus.state}${patchStatus.detail ? ` (${patchStatus.detail})` : ""}`);
   const pin = readCadDeliverPin();
   const deliverPy = resolveDeliverPython(layout);
   if (deliverPy.ok) {
@@ -202,7 +296,8 @@ function cmdDoctor() {
   );
   const b = bridgePaths(layout);
   say(`bridge    ${bridgeAlive(layout) ? "running" : "not running"}`);
-  const ready = nx && nx.installed && nx.supported && exists(venv) && exists(layout.skillFile);
+  const patchesBad = patchStatus.checked && patchStatus.state !== "applied";
+  const ready = nx && nx.installed && nx.supported && exists(venv) && exists(layout.skillFile) && !patchesBad;
   process.exit(ready ? 0 : 1);
 }
 
@@ -370,6 +465,9 @@ switch (cmd) {
   case "install":
     cmdInstall();
     break;
+  case "setup":
+    cmdSetup();
+    break;
   case "doctor":
     cmdDoctor();
     break;
@@ -434,7 +532,7 @@ switch (cmd) {
     break;
   default:
     console.error(
-      "usage: dsh-nx <install|doctor|where|serve|run-journal|verify|deliver|mode|bridge-start|bridge-stop|version>\n" +
+      "usage: dsh-nx <setup|install|doctor|where|serve|run-journal|verify|deliver|mode|bridge-start|bridge-stop|version>\n" +
         "       dsh-nx run-journal <journal.py> [--workdir|--cwd DIR] [--timeout SEC]\n" +
         "                         [--expect TOKEN]... [--fail-on REGEX]... [--log FILE]\n" +
         "                         [--allow-traceback] [--no-kill] [--kill-grace SEC]\n" +

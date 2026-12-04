@@ -59,10 +59,26 @@ if (-not $SkillRef) { $SkillRef = $Upstream.nxopenJournal.commit }
 
 $SkillsDir = Join-Path $BaseDir "dsh-skills"
 $SkillDest = Join-Path $SkillsDir "nxopen-journal"
+$PatchScript = Join-Path $PkgRoot "patches\nxopen-journal\apply_patches.py"
+$SkillMeta = Join-Path $SkillDest "dsh-nx-skill.json"
 $VenvDir   = Join-Path $BaseDir "venv-nx"
 $VenvPy    = Join-Path $VenvDir "Scripts\python.exe"
 $DshSkills = Join-Path $env:USERPROFILE ".dsh\skills"
 $CodexSkills = Join-Path $env:USERPROFILE ".codex\skills"
+
+function Write-SkillMeta {
+    $short = if ($SkillRef.Length -ge 7) { $SkillRef.Substring(0, 7) } else { $SkillRef }
+    $meta = [ordered]@{
+        upstreamRepo    = $Upstream.nxopenJournal.repo
+        upstreamCommit  = $SkillRef
+        upstreamShort   = $short
+        upstreamVersion = $Upstream.nxopenJournal.version
+        patches         = "applied"
+        patchedAt       = (Get-Date).ToUniversalTime().ToString("o")
+    }
+    $json = ($meta | ConvertTo-Json) + "`n"
+    [System.IO.File]::WriteAllText($SkillMeta, $json, [System.Text.UTF8Encoding]::new($false))
+}
 
 if (-not $Python) {
     $candidates = @(
@@ -91,9 +107,26 @@ if (Test-Path -LiteralPath $VenvPy) {
 }
 
 Say "[3/5] NX skill at $($SkillRef.Substring(0,12))"
+$patchesOk = $true
 if (Test-Path -LiteralPath (Join-Path $SkillDest "SKILL.md")) {
     Write-Host "    already present: $SkillDest"
+    if (Test-Path -LiteralPath $PatchScript) {
+        if ($Check) {
+            $patchProbe = Invoke-NativeQuiet -FilePath $Python -ArgumentList @($PatchScript, "--skill-dir", $SkillDest, "--check")
+            if ($patchProbe.ExitCode -eq 0) {
+                Write-Host "    patches OK"
+            } else {
+                $patchesOk = $false
+                Write-Host "    patches MISSING/DRIFTED (run without -Check)"
+            }
+        } else {
+            & $Python $PatchScript --skill-dir $SkillDest
+            if ($LASTEXITCODE -ne 0) { throw "applying nxopen-journal patches failed" }
+            if (-not (Test-Path -LiteralPath $SkillMeta)) { Write-SkillMeta }
+        }
+    }
 } elseif ($Check) {
+    $patchesOk = $false
     Write-Host "    MISSING (run without -Check)"
 } else {
     New-Item -ItemType Directory -Force -Path $SkillsDir | Out-Null
@@ -105,6 +138,12 @@ if (Test-Path -LiteralPath (Join-Path $SkillDest "SKILL.md")) {
     $inner = Get-ChildItem -LiteralPath $extract -Directory | Select-Object -First 1
     Move-Item -LiteralPath $inner.FullName -Destination $SkillDest
     Write-Host "    extracted to $SkillDest"
+    if (-not (Test-Path -LiteralPath $PatchScript)) {
+        throw "skill patch script missing: $PatchScript"
+    }
+    & $Python $PatchScript --skill-dir $SkillDest
+    if ($LASTEXITCODE -ne 0) { throw "applying nxopen-journal patches failed" }
+    Write-SkillMeta
 }
 
 if (-not $Check -and (Test-Path -LiteralPath $VenvPy)) {
@@ -199,6 +238,7 @@ if ($Check) {
     $missing = @()
     if (-not (Test-Path -LiteralPath $VenvPy)) { $missing += "venv-nx" }
     if (-not (Test-Path -LiteralPath (Join-Path $SkillDest "SKILL.md"))) { $missing += "skill" }
+    elseif ((Test-Path -LiteralPath $PatchScript) -and (-not $patchesOk)) { $missing += "skill-patches" }
     if (-not [Environment]::GetEnvironmentVariable("NX_HOME", "User")) { $missing += "NX_HOME" }
     if ($missing.Count -gt 0) {
         Write-Host ("Missing: " + ($missing -join ", "))

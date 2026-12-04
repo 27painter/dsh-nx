@@ -39,6 +39,10 @@ jobs:
           node --check lib/verify.mjs
           node --check lib/run-journal.mjs
           node --check bin/dsh-nx.mjs
+          node --check test/patches.test.mjs
+          node --check test/verify.test.mjs
+          node --check test/mode.test.mjs
+          node --check test/serve-handshake.mjs
 
       # The bridge runs inside NX, so it has to parse on the oldest grammar any
       # supported release ships: NX 12 embeds CPython 3.6.1. The 3.10 and 3.12
@@ -83,7 +87,7 @@ jobs:
 
       - name: Compile the helper scripts
         run: |
-          python -m py_compile lib/probe.py
+          python -m py_compile lib/probe.py patches/nxopen-journal/apply_patches.py
 
       # The probe decides whether a release is driveable, so its version table
       # is worth a test that does not need the release installed.
@@ -117,6 +121,9 @@ jobs:
       - name: Resolve paths without NX installed
         run: node bin/dsh-nx.mjs where
 
+      - name: Print CLI version
+        run: node bin/dsh-nx.mjs version
+
       - name: Pack
         run: npm pack --dry-run
 
@@ -130,6 +137,15 @@ jobs:
 
       - name: Plugin registration logic
         run: node test/plugin.test.mjs
+
+      - name: Skill patch and drift detection tests
+        run: node test/patches.test.mjs
+
+      - name: Verify comparison and parsing unit tests
+        run: node test/verify.test.mjs
+
+      - name: Mode profile persistence tests
+        run: node test/mode.test.mjs
 
       - name: run-journal argument parsing
         run: node test/run-journal.test.mjs
@@ -157,3 +173,25 @@ jobs:
 
       - name: MCP stdio handshake and schema budget (no NX needed)
         run: node test/serve-handshake.mjs
+
+      - name: Apply and verify skill patches on pinned upstream archive
+        run: |
+          python - <<'PY'
+          import json, pathlib, subprocess, sys, tempfile, urllib.request, zipfile
+          pins = json.loads(pathlib.Path("lib/upstream.json").read_text(encoding="utf-8"))
+          ref = pins["nxopenJournal"]["commit"]
+          repo = pins["nxopenJournal"]["repo"]
+          tmp = pathlib.Path(tempfile.mkdtemp(prefix="nxopen-patch-ci-"))
+          zip_path = tmp / "skill.zip"
+          urllib.request.urlretrieve(f"https://codeload.github.com/{repo}/zip/{ref}", zip_path)
+          with zipfile.ZipFile(zip_path) as zf:
+              zf.extractall(tmp / "extract")
+          skill_dir = next((tmp / "extract").iterdir())
+          subprocess.run([sys.executable, "patches/nxopen-journal/apply_patches.py", "--skill-dir", str(skill_dir)], check=True)
+          subprocess.run([sys.executable, "patches/nxopen-journal/apply_patches.py", "--skill-dir", str(skill_dir), "--check"], check=True)
+          assert "3.10" in (skill_dir / "SKILL.md").read_text(encoding="utf-8")
+          assert "--python-version" in (skill_dir / "scripts/check_journal.py").read_text(encoding="utf-8")
+          subprocess.run([sys.executable, str(skill_dir / "scripts/check_journal.py"), "--print-python"], check=True)
+          subprocess.run([sys.executable, str(skill_dir / "scripts/tests/verify_check_rules.py")], check=True)
+          print("upstream skill patch & selftest OK")
+          PY

@@ -38,15 +38,23 @@ function attempt(env) {
     else process.env[key] = env[key];
   }
   const registered = [];
+  const logs = [];
+  const origError = console.error;
+  console.error = (...parts) => logs.push(parts.map(String).join(" "));
   const ctx = { plugin: (mod, cfg) => registered.push({ mod, cfg }) };
   let error = null;
   try {
     plugin.apply(ctx);
   } catch (err) {
     error = err;
+  } finally {
+    console.error = origError;
+    for (const key of Object.keys(env)) {
+      if (saved[key] === undefined) delete process.env[key];
+      else process.env[key] = saved[key];
+    }
   }
-  Object.assign(process.env, saved);
-  return { registered, error };
+  return { registered, error, logs };
 }
 
 // --- default: nothing registered, no throw ---------------------------------
@@ -54,6 +62,16 @@ const off = attempt({ NX_ENABLE_MCP: undefined });
 assert.equal(off.registered.length, 0, "must not register NX tools unless asked");
 assert.equal(off.error, null, "skipping must not throw");
 console.log("default        -> nothing registered");
+
+// --- default + missing skill: must not stay silent (D1a) -------------------
+const emptyBase = fs.mkdtempSync(path.join(require_tmp(), "dsh-nx-empty-"));
+const offMissing = attempt({ NX_ENABLE_MCP: undefined, NX_BASE_DIR: emptyBase });
+assert.equal(offMissing.registered.length, 0, "must not register NX tools");
+assert.equal(offMissing.error, null, "missing skill with NX_ENABLE_MCP!=1 must not throw");
+assert.match(offMissing.logs.join("\n"), /skill not installed/i);
+assert.match(offMissing.logs.join("\n"), /dsh-nx setup/i);
+console.log("default+empty  -> speaks up with dsh-nx setup, does not throw");
+fs.rmSync(emptyBase, { recursive: true, force: true });
 
 // --- opt-in: one row, absolute command, loud failures ----------------------
 const on = attempt({ NX_ENABLE_MCP: "1" });

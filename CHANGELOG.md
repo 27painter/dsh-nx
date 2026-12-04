@@ -2,6 +2,17 @@
 
 All notable changes to `dsh-nx` are documented in this file.
 
+## [1.5.0] - 2026-12-04
+
+### Added
+- **Installer skill patching & drift detection (`patches/nxopen-journal/apply_patches.py`, `install.ps1`, `bin/dsh-nx.mjs`)**: Shipped idempotent anchor-based patches for `SKILL.md`, `scripts/check_journal.py`, `agents/openai.yaml`, and `scripts/tests/verify_check_rules.py`. `install.ps1` now applies the patches immediately after extracting the pinned `4b77d88` archive (failing loudly on drift), records `dsh-nx-skill.json`, and checks patch state under `-Check`. `dsh-nx doctor` now reports the pinned upstream commit (`4b77d88`) and live patch status (`applied` / `pending` / `missing` / `drifted`).
+- **One-command setup (`bin/dsh-nx.mjs`)**: Added `dsh-nx setup`, an idempotent wrapper that probes with `install.ps1 -Check`, installs any missing pieces, records `~/.dsh/nx.json`, and prints next steps.
+- **Unit tests & CI gates (`test/verify.test.mjs`, `test/mode.test.mjs`, `test/patches.test.mjs`, `.github/workflows/check.yml`)**: Exported `near`, `parseExpectations`, `readVerifyJson`, and `compare` from `lib/verify.mjs` with 7 unit test groups; added 4 isolated `dsh-nx mode` persistence tests; added 5 patch/drift tests; added `dsh-nx version` and pinned upstream zip patch verification to CI.
+- **Upstream reference (`docs/upstream-install.md`)**: Preserved verbatim manual installation steps for `DreamEnding/NX_MCP` and `EVOL233awa/nxopen-journal` for troubleshooting.
+
+### Fixed
+- **No silent no-op in dsh plugin (`lib/index.js`, `test/plugin.test.mjs`)**: When `NX_ENABLE_MCP != "1"`, `apply()` now checks read-only whether the skill or `venv-nx` is missing and logs an actionable `dsh-nx setup` command before returning without throwing.
+
 ## [1.4.2] - 2026-12-03
 
 ### Fixed

@@ -23,7 +23,7 @@ NXOpen 跑在 NX 进程内，所以自动化的唯一办法是起一个批处理
 | 一套运行时覆盖 **2406、2506、2512 与 12** | 上游桥要求 Python 3.10+，NX 12 够不着，而且每个版本都得单独配 | 五个模块 1,785 行移植到 3.6.1 并向后打垫片；一套代码，三个版本上都是同一组 16 个工具 |
 | 知道机器上是**哪个 NX** | 查注册表，或者靠猜 | `probe.py`：列出每一份安装、各自的解释器、以及 `verified` / `expected` 标签 |
 | 把它**装上** | 克隆、建 venv、做 junction、设 `NX_HOME`、配许可目录，全手工 | `install.ps1` + `doctor`，后者会指出唯一出错的那一处 |
-| 让 agent 会写 NXOpen | 一份把版本写死在文字里的技能 | 由 `install.ps1` 拉取 pinned 上游技能并 junction 进 dsh / Codex（按版本适配的技能补丁计划在 1.5.0 落地） |
+| 让 agent 会写 NXOpen | 一份把版本写死在文字里的技能 | 同一份技能，安装时自动打入多版本 Python 指引与版本门控检查（`--python-version`） |
 
 前两行是这个仓库存在的理由，后三行是它能在真机器上跑起来、而不只是演示的原因。
 
@@ -91,17 +91,19 @@ QUICKCHECK_OK
 
 ### 插件行
 
-开发机上实际做的是：往 profile 里做一条 junction、加一条依赖、加一条 bundle 记录。
-`dsh plugin --profile desktop add link:<路径>` 是走 pnpm 的等价做法。
+装入插件后跑一条 `setup` 即可把 venv、技能、补丁与 junction 一次配齐：
+
+```powershell
+dsh plugin --profile desktop add dsh-nx
+dsh-nx setup
+dsh-nx doctor
+```
+
+手工联调 / 排错步骤（从本地仓库 `link:` 加载时使用）：`dsh plugin --profile desktop add link:<路径>`，
+并让 `@deepseek-ai/dsh-mcp-client` 从仓库真实路径可读：
 
 ```powershell
 New-Item -ItemType Junction -Path "$env:USERPROFILE\.dsh\profiles\desktop\node_modules\dsh-nx" -Target "D:\path\to\dsh-nx"
-```
-
-用 `link:` 到达的插件，裸导入是按它的**真实路径**解析的，所以 `@deepseek-ai/dsh-mcp-client` 必须从
-那里够得着，否则加载时直接失败：
-
-```powershell
 $src = "$env:APPDATA\npm\node_modules\@deepseek-ai\dsh\node_modules\@deepseek-ai\dsh-mcp-client"
 $dst = "D:\path\to\dsh-nx\node_modules\@deepseek-ai\dsh-mcp-client"
 New-Item -ItemType Directory -Force -Path (Split-Path $dst) | Out-Null
@@ -109,6 +111,7 @@ New-Item -ItemType Junction -Path $dst -Target $src
 ```
 
 然后在 `dependencies` 里加 `"dsh-nx": "link:D:/path/to/dsh-nx"`，在 `dsh.profile.bundles` 里加 `"dsh-nx"`。
+两个上游的原始手工安装步骤（仅用于排错对照）归档在 [`docs/upstream-install.md`](docs/upstream-install.md)。
 
 ## 状态
 
@@ -145,10 +148,10 @@ New-Item -ItemType Junction -Path $dst -Target $src
 | `nxsrc/nx_mcp/nx_bridge.py` + `bridge.py` | 766 + 872 | 移植后的核心：会话、回环 JSON-RPC、16 个工具实现 |
 | `lib/run-journal.mjs` | 408 | 执行器：解析 NX、运行、判定、杀进程 |
 | `lib/probe.py` | 243 | 找出机器上每一份 NX，并标出各自能干什么 |
-| `bin/dsh-nx.mjs` | 429 | `install` / `doctor` / `where` / `serve` / `run-journal` / `verify` / `deliver` / `mode` / `bridge-start` / `bridge-stop` |
+| `bin/dsh-nx.mjs` | — | `setup` / `install` / `doctor` / `where` / `serve` / `run-journal` / `verify` / `deliver` / `mode` / `bridge-start` / `bridge-stop` / `version` |
 | `lib/capture.mjs` | 74 | 用文件描述符而不是管道跑子进程 |
 | `lib/nx-root.mjs` + `lib/paths.mjs` | 77 + 71 | 「用哪个 NX」只有一处实现，以及布局默认值 |
-| `install.ps1` | 155 | venv、pinned 技能、junction、`NX_HOME` |
+| `install.ps1` + `patches/nxopen-journal/` | — | venv、pinned 技能、幂等版本适配补丁、junction、`NX_HOME` |
 | `lib/verify_journal.py` + `lib/verify.mjs` | 205 + 227 | 在 NX 里打开 `.prt`，报体数、面数、体积、质量、包围盒；`verify` 拿它和 `--expect-*` 比 |
 | `lib/deliver.mjs` + `lib/deliver-upstream.mjs` | — | 薄壳委托钉死版本的 `cad-deliver-mcp==1.0.1` 检查 STEP/PDF/DXF/DWG/模型存在性/review 报告，并合并 NX 独有的 STL 几何检查（`stl.*`） |
 | `lib/standards.json` | — | **零件属性**半交付取值表，供 `verify --profile half` 核对（镜像自 PyPI `cad-deliver-mcp==1.0.1` 的 `src/cad_deliver/standards.json`，版本钉死在 `lib/upstream.json`） |
@@ -353,8 +356,11 @@ NX 12 的程序集重编，而加载未签名 DLL 需要 NX Open .NET 作者许�
 
 **技能 —— [`EVOL233awa/nxopen-journal`](https://github.com/EVOL233awa/nxopen-journal) 的
 `4b77d88`（v1.3.0），MIT。** 作者是另一个人，不是这个账号。安装时以 zip 取回并 junction 进来；
-不 vendor，所以你拿到的是上游原始代码，著作权也归他们。上游原本面向 NX 12（3.6.1），针对
-`SKILL.md` 与 `check_journal.py` 的版本适配补丁**目前未随安装器落地**，见 1.5.0。
+不 vendor，所以你拿到的是上游代码，著作权也归他们。由于上游原本只面向 NX 12，`install.ps1` 在解压后会
+立刻执行 [`patches/nxopen-journal/apply_patches.py`](patches/nxopen-journal/apply_patches.py) 的四项幂等补丁
+（`SKILL.md` 按版本列出 3.6.1 / 3.10 / 3.12、`scripts/check_journal.py` 支持 `--python-version` 与
+`--print-python`、`agents/openai.yaml` 更新适用版本、`verify_check_rules.py` 增加 3.10 版本门控自测），
+并由 `dsh-nx doctor` 实时校验补丁是否漂移。
 
 **其余部分**——执行器、探测、安装器、MCP 行、示例——都是本仓库写的。同样的划分（带 commit 与许可证
 路径）也写在 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
