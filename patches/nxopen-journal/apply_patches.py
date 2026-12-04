@@ -18,6 +18,14 @@ import json
 import sys
 from pathlib import Path
 
+# Ensure non-ASCII/emoji characters in drifted anchors (e.g. "⚠") never crash
+# Windows GBK/cp936 consoles when stdout/stderr are piped.
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
 SKILL_MD_PATCH = {
     "id": "nxopen-skill-md",
     "title": "SKILL.md: document embedded Python per NX release and --python-version",

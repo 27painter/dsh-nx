@@ -9,10 +9,10 @@ import { fileURLToPath } from "node:url";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PATCHER = path.join(HERE, "..", "patches", "nxopen-journal", "apply_patches.py");
 
-function runPatcher(args) {
+function runPatcher(args, extraEnv = {}) {
   const res = spawnSync("python", [PATCHER, ...args], {
     encoding: "utf8",
-    env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" },
+    env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1", ...extraEnv },
   });
   assert.equal(res.error, undefined, `python failed: ${res.error?.message}`);
   return res;
@@ -197,12 +197,17 @@ try {
   const again = runPatcher(["--skill-dir", tmp]);
   assert.equal(again.status, 0);
 
-  // 5. Drifted anchor -> --check exits 1 and names anchor
+  // 5. Drifted anchor -> --check exits 1 and names anchor (including under GBK console)
   fs.writeFileSync(path.join(tmp, "SKILL.md"), "# upstream changed\n", "utf8");
   const drifted = runPatcher(["--skill-dir", tmp, "--check"]);
   assert.equal(drifted.status, 1);
   assert.match(drifted.stdout, /DRIFTED/);
   assert.match(drifted.stdout, /anchor not found:/);
+
+  const driftedGbk = runPatcher(["--skill-dir", tmp, "--check"], { PYTHONIOENCODING: "gbk" });
+  assert.equal(driftedGbk.status, 1);
+  assert.match(driftedGbk.stdout, /DRIFTED/);
+  assert.match(driftedGbk.stdout, /anchor not found:/);
 
   const applyDrifted = runPatcher(["--skill-dir", tmp]);
   assert.equal(applyDrifted.status, 1);

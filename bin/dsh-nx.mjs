@@ -144,7 +144,7 @@ function checkSkillPatches(layout) {
   for (const py of candidates) {
     const res = spawnSync(py, [PATCH_SCRIPT, "--skill-dir", layout.skillDir, "--check", "--json"], {
       encoding: "utf8",
-      env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" },
+      env: { ...process.env, PYTHONIOENCODING: "utf-8", PYTHONDONTWRITEBYTECODE: "1" },
       timeout: 10000,
     });
     if (res.error && res.error.code === "ENOENT") continue;
