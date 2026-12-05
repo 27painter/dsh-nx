@@ -2,6 +2,15 @@
 
 All notable changes to `dsh-nx` are documented in this file.
 
+## [1.6.0] - 2026-12-05
+
+### Added
+- **On-demand bridge bootstrap (`bin/dsh-nx.mjs`)**: Added `dsh-nx serve --ensure-bridge` (with optional `--timeout <sec>`, default `240`) so MCP hosts can start the batch NX bridge automatically on first connection while keeping default `dsh-nx serve` strict for scripted callers.
+- **Plugin preflight doctor modes (`bin/dsh-nx.mjs`)**: Added `doctor --plugin [--host codex|antigravity|dsh] [--soft]` emitting compact block-level status lines on `stderr`; `--soft` always exits `0` only when `--plugin` is active (interactive `doctor` still exits `1` on faults).
+- **Codex plugin shell**: Added `.codex-plugin/plugin.json`, `.mcp.json` (`serve --ensure-bridge`, `startup_timeout_sec: 300`, `tool_timeout_sec: 600`), `hooks/hooks.json` (`doctor --plugin --soft`), `.agents/plugins/marketplace.json`, and `test/codex-plugin.test.mjs`.
+- **Antigravity plugin shell**: Added closed-schema `.antigravity-plugin/plugin.json`, `mcp_config.json` (`${PLUGIN_ROOT}`, `timeoutSeconds: 600`), root `hooks.json`, `scripts/antigravity-preflight.mjs`, `test/antigravity-plugin.test.mjs`, and CI validation (`agy plugin validate ./` when available).
+- **Package icons (`assets/`)**: Added `assets/make_icon.py`, `assets/icon.png` (512×512), and `assets/icon-180.png` (180×180), and wired all new plugin assets into `package.json` `files`.
+
 ## [1.5.0] - 2026-12-04
 
 ### Added

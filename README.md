@@ -122,6 +122,22 @@ Then `"dsh-nx": "link:D:/path/to/dsh-nx"` in `dependencies` and `"dsh-nx"` in `d
 Verbatim upstream manual install instructions (for troubleshooting only) are archived in
 [`docs/upstream-install.md`](docs/upstream-install.md).
 
+### Codex and Antigravity plugins
+
+`dsh-nx` also ships native plugin manifests for **Codex** (`.codex-plugin/plugin.json`, `.mcp.json`,
+`hooks/hooks.json`, `.agents/plugins/marketplace.json`) and **Antigravity** (`.antigravity-plugin/plugin.json`,
+`mcp_config.json`, root `hooks.json`, `scripts/antigravity-preflight.mjs`). Both expose the 16 `nx_*`
+tools via `dsh-nx serve --ensure-bridge`:
+
+- **First connection cold-starts the batch NX bridge (~60 s)** (`startup_timeout_sec: 300` in Codex;
+  `timeoutSeconds: 600` in Antigravity). Subsequent connections reuse the running bridge.
+- **SessionStart preflight**: Codex runs `dsh-nx doctor --plugin --soft`; Antigravity runs
+  `node ./scripts/antigravity-preflight.mjs` (exits `0` silently when healthy, or injects a setup hint
+  when pieces are missing).
+- **Antigravity notes**: Antigravity reads `mcp_config.json` and root `hooks.json` and ignores `.mcp.json`.
+  Because this multi-host repository also ships Codex manifests, validate with non-strict `agy plugin validate ./`.
+- **Do not open NX manually**: `serve --ensure-bridge` starts its own batch NX session.
+
 ## Status
 
 Everything below is scoped by this table.
@@ -163,6 +179,7 @@ and 2512 execute the same code with the shims inert, and NX 12 runs it too.
 | `lib/capture.mjs` | 74 | runs a child through a file descriptor instead of a pipe |
 | `lib/nx-root.mjs` + `lib/paths.mjs` | 77 + 71 | one resolver for "which NX", and the layout defaults |
 | `install.ps1` + `patches/nxopen-journal/` | — | venv, the pinned skill, idempotent release-awareness patches, the junctions, `NX_HOME` |
+| `.codex-plugin/` + `.antigravity-plugin/` + `scripts/` | — | Codex & Antigravity plugin manifests, `mcp_config.json`/`.mcp.json`, SessionStart preflight hooks, `assets/` icons |
 | `lib/verify_journal.py` + `lib/verify.mjs` | 205 + 227 | opens a `.prt` inside NX and reports bodies, faces, volume, mass and bounding box; `verify` compares them with `--expect-*` |
 | `lib/deliver.mjs` + `lib/deliver-upstream.mjs` | — | thin shell delegating STEP/PDF/DXF/DWG/model/review checks to pinned `cad-deliver-mcp==1.0.1`, plus NX STL extension checks (`stl.*`) |
 | `lib/standards.json` | — | the **part-attribute** half-delivery value table `verify --profile half` judges against (mirrors `cad-deliver-mcp==1.0.1` `src/cad_deliver/standards.json`, pinned in `lib/upstream.json`) |

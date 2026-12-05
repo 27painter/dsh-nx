@@ -39,10 +39,13 @@ jobs:
           node --check lib/verify.mjs
           node --check lib/run-journal.mjs
           node --check bin/dsh-nx.mjs
+          node --check scripts/antigravity-preflight.mjs
           node --check test/patches.test.mjs
           node --check test/verify.test.mjs
           node --check test/mode.test.mjs
           node --check test/serve-handshake.mjs
+          node --check test/codex-plugin.test.mjs
+          node --check test/antigravity-plugin.test.mjs
 
       # The bridge runs inside NX, so it has to parse on the oldest grammar any
       # supported release ships: NX 12 embeds CPython 3.6.1. The 3.10 and 3.12
@@ -195,3 +198,18 @@ jobs:
           subprocess.run([sys.executable, str(skill_dir / "scripts/tests/verify_check_rules.py")], check=True)
           print("upstream skill patch & selftest OK")
           PY
+
+      - name: Codex plugin static checks
+        run: node test/codex-plugin.test.mjs
+
+      - name: Antigravity plugin static checks
+        run: node test/antigravity-plugin.test.mjs
+
+      - name: Validate the Antigravity manifest (when agy is available)
+        run: |
+          # Non-strict on purpose: multi-host repo also ships .codex-plugin/ and .mcp.json.
+          if (Get-Command agy -ErrorAction SilentlyContinue) {
+            agy plugin validate ./
+          } else {
+            Write-Host "SKIP: agy CLI not installed on runner"
+          }

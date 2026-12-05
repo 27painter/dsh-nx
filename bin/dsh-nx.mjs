@@ -214,8 +214,38 @@ function cmdSetup() {
 }
 
 // ----------------------------------------------------------------- doctor
-function cmdDoctor() {
+function resolveHost(argv, env = process.env) {
+  let rawHost = "";
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === "--host" && i + 1 < argv.length) {
+      rawHost = argv[++i];
+    } else if (a.startsWith("--host=")) {
+      rawHost = a.slice("--host=".length);
+    }
+  }
+  const host = (rawHost || env.DSH_NX_HOST || "").trim().toLowerCase();
+  if (host === "antigravity") {
+    return { host: "antigravity", label: "Antigravity plugin", pluginMode: true };
+  }
+  if (host === "codex") {
+    return { host: "codex", label: "Codex plugin", pluginMode: true };
+  }
+  if (host === "dsh") {
+    return { host: "dsh", label: "manual / dsh", pluginMode: false };
+  }
+  if (argv.includes("--plugin") || env.DSH_NX_CODEX_PLUGIN === "1") {
+    return { host: "codex", label: "Codex plugin", pluginMode: true };
+  }
+  return { host: "dsh", label: "manual / dsh", pluginMode: false };
+}
+
+function cmdDoctor(argv = []) {
   const layout = resolveLayout();
+  const hostInfo = resolveHost(argv);
+  const pluginMode = argv.includes("--plugin") || hostInfo.pluginMode;
+  // --soft is only honoured under --plugin so interactive `dsh-nx doctor` still exits 1 on faults.
+  const soft = pluginMode && argv.includes("--soft");
   // The install root comes from the filesystem, not from the probe: the probe
   // needs an interpreter, and under a sandbox starting one can be refused. A
   // refused probe is not a missing NX, and saying so sends people hunting for
@@ -224,6 +254,51 @@ function cmdDoctor() {
   const nx = probed.nx;
   const resolved = resolveNxRoot(layout, nx);
   say(`package   ${PKG_ROOT} (v${PKG.version})`);
+  const venv = venvPython(layout);
+  const skillMeta = readSkillMeta(layout);
+  const patchStatus = checkSkillPatches(layout);
+  const upstreamTag = skillMeta && skillMeta.upstreamShort ? `upstream ${skillMeta.upstreamShort}` : "upstream unknown";
+  const pin = readCadDeliverPin();
+  const deliverPy = resolveDeliverPython(layout);
+  const patchesBad = patchStatus.checked && patchStatus.state !== "applied";
+  const ready = Boolean(nx && nx.installed && nx.supported && exists(venv) && exists(layout.skillFile) && !patchesBad);
+
+  if (pluginMode) {
+    say(`install   ${hostInfo.label}`);
+    if (!resolved) {
+      say(`MISSING   nx         ${explainMissingNx(layout, nx)}`);
+    } else if (!nx) {
+      say(`WARN      nx         ${resolved.root} (${probed.error})`);
+    } else if (!nx.supported) {
+      say(`MISSING   nx         ${resolved.root} (${nx.support_note})`);
+    } else {
+      say(`OK        nx         ${resolved.root} (v${nx.version || "unknown"}, Python ${nx.nxopen_python}, ${nx.support})`);
+    }
+    say(
+      exists(venv)
+        ? `OK        venv-nx    ${venv}`
+        : `MISSING   venv-nx    ${venv} (run: dsh-nx setup)`,
+    );
+    if (!exists(layout.skillFile)) {
+      say("MISSING   skill      missing (run: dsh-nx setup)");
+    } else if (patchesBad) {
+      say(`WARN      skill      ${layout.skillDir}  ${upstreamTag}  patches ${patchStatus.state}`);
+    } else {
+      say(`OK        skill      ${layout.skillDir}  ${upstreamTag}  patches ${patchStatus.state}`);
+    }
+    if (deliverPy.ok) {
+      const verLabel = deliverPy.version ? `v${deliverPy.version}` : "version unknown";
+      say(`OK        deliver    ${verLabel} via ${deliverPy.source}`);
+    } else {
+      say(`WARN      deliver    missing ${pin.spec} (${pin.installCommand})`);
+    }
+    say(`INFO      bridge     ${bridgeAlive(layout) ? "running" : "not running (started on demand with --ensure-bridge)"}`);
+    if (!ready && soft) {
+      say("WARN      preflight found missing pieces; run `dsh-nx setup` before using NX tools.");
+    }
+    process.exit(ready || soft ? 0 : 1);
+  }
+
   // PKG_ROOT is this file's parent. When the bundle is loaded through a profile
   // junction that is a different folder from the one on disk, and "which copy
   // am I running" is the first question when a fix seems not to apply.
@@ -265,19 +340,13 @@ function cmdDoctor() {
       say("nx        set NX_HOME to drive a different one; the environment variable always wins");
     }
   }
-  const venv = venvPython(layout);
   say(`venv-nx   ${exists(venv) ? venv : "missing (run: dsh-nx setup)"}`);
-  const skillMeta = readSkillMeta(layout);
-  const patchStatus = checkSkillPatches(layout);
   if (exists(layout.skillFile)) {
-    const upstreamTag = skillMeta && skillMeta.upstreamShort ? `upstream ${skillMeta.upstreamShort}` : "upstream unknown";
     say(`skill     ${layout.skillDir}  ${upstreamTag}  patches ${patchStatus.state}`);
   } else {
     say("skill     missing (run: dsh-nx setup)");
   }
   say(`patches   ${patchStatus.state}${patchStatus.detail ? ` (${patchStatus.detail})` : ""}`);
-  const pin = readCadDeliverPin();
-  const deliverPy = resolveDeliverPython(layout);
   if (deliverPy.ok) {
     const verLabel = deliverPy.version ? `v${deliverPy.version}` : "version unknown";
     const mismatch = deliverPy.version && deliverPy.version !== pin.version ? ` (pinned v${pin.version})` : "";
@@ -294,10 +363,7 @@ function cmdDoctor() {
         : "off (NX_ENABLE_MCP is not 1) — nx_* tools are not registered; the skill route still works"
     }`,
   );
-  const b = bridgePaths(layout);
   say(`bridge    ${bridgeAlive(layout) ? "running" : "not running"}`);
-  const patchesBad = patchStatus.checked && patchStatus.state !== "applied";
-  const ready = nx && nx.installed && nx.supported && exists(venv) && exists(layout.skillFile) && !patchesBad;
   process.exit(ready ? 0 : 1);
 }
 
@@ -388,23 +454,40 @@ function stopBridge(layout) {
 }
 
 // ------------------------------------------------------------------ serve
-function cmdServe() {
+function cmdServe(argv = []) {
+  let ensureBridge = false;
+  let timeoutMs = 240000;
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg === "--ensure-bridge") {
+      ensureBridge = true;
+    } else if ((arg === "--timeout" || arg === "-t") && i + 1 < argv.length) {
+      const sec = Number(argv[++i]);
+      if (!Number.isFinite(sec) || sec <= 0) die(`invalid --timeout: ${argv[i]}`);
+      timeoutMs = Math.round(sec * 1000);
+    } else {
+      die(`unknown serve option: ${arg}`);
+    }
+  }
   const layout = resolveLayout();
   const venv = venvPython(layout);
   if (!exists(venv)) die(`venv-nx missing: ${venv} (run: dsh-nx install)`);
   const b = bridgePaths(layout);
   if (!bridgeAlive(layout)) {
-    die(
-      "the NX bridge is not running, so there is nothing for the tools to talk to.\n" +
-        "A batch NX session takes about a minute to come up — longer than an MCP client\n" +
-        "waits for tools/list — so start it first, then connect:\n" +
-        "  dsh-nx bridge-start\n\n" +
-        "An NX that is already open in the GUI cannot be driven: NXOpen runs in-process,\n" +
-        "so an external agent has no way into that session. The bridge starts its own\n" +
-        "batch NX instead.\n\n" +
-        "(The skill route does not need the bridge: `dsh-nx run-journal` starts a batch\n" +
-        "NX per journal and exits.)",
-    );
+    if (!ensureBridge) {
+      die(
+        "the NX bridge is not running, so there is nothing for the tools to talk to.\n" +
+          "A batch NX session takes about a minute to come up — longer than an MCP client\n" +
+          "waits for tools/list — so start it first, then connect:\n" +
+          "  dsh-nx bridge-start\n\n" +
+          "An NX that is already open in the GUI cannot be driven: NXOpen runs in-process,\n" +
+          "so an external agent has no way into that session. The bridge starts its own\n" +
+          "batch NX instead.\n\n" +
+          "(The skill route does not need the bridge: `dsh-nx run-journal` starts a batch\n" +
+          "NX per journal and exits.)",
+      );
+    }
+    startBridge(layout, timeoutMs);
   }
   say(`using the running bridge (${b.descriptor})`);
   const bridge = { child: { pid: null, kill() {} } };
@@ -469,13 +552,13 @@ switch (cmd) {
     cmdSetup();
     break;
   case "doctor":
-    cmdDoctor();
+    cmdDoctor(process.argv.slice(3));
     break;
   case "where":
     cmdWhere();
     break;
   case "serve":
-    cmdServe();
+    cmdServe(process.argv.slice(3));
     break;
   case "bridge-start": {
     const layout = resolveLayout();
@@ -533,6 +616,8 @@ switch (cmd) {
   default:
     console.error(
       "usage: dsh-nx <setup|install|doctor|where|serve|run-journal|verify|deliver|mode|bridge-start|bridge-stop|version>\n" +
+        "       dsh-nx doctor [--plugin] [--host codex|antigravity|dsh] [--soft]\n" +
+        "       dsh-nx serve [--ensure-bridge] [--timeout SEC]\n" +
         "       dsh-nx run-journal <journal.py> [--workdir|--cwd DIR] [--timeout SEC]\n" +
         "                         [--expect TOKEN]... [--fail-on REGEX]... [--log FILE]\n" +
         "                         [--allow-traceback] [--no-kill] [--kill-grace SEC]\n" +

@@ -1,0 +1,29 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "dsh-nx",
+  "displayName": "dsh-nx",
+  "description": "Drive Siemens NX (12, 2406, 2506, 2512) with 16 typed MCP tools, log-judged run-journal execution, and .prt geometry verification.",
+  "version": "1.6.0",
+  "logo": "assets/icon.png",
+  "suggestedPrompts": [
+    "Create a 50 mm block in Siemens NX and verify its volume",
+    "Run an NXOpen Python journal with dsh-nx run-journal and check the verdict",
+    "Verify this .prt part and delivery folder with dsh-nx verify and deliver"
+  ],
+  "author": {
+    "name": "27painter",
+    "url": "https://github.com/27painter"
+  },
+  "homepage": "https://github.com/27painter/dsh-nx",
+  "repository": "https://github.com/27painter/dsh-nx",
+  "license": "MIT",
+  "keywords": [
+    "siemens-nx",
+    "ug-nx",
+    "nxopen",
+    "cad",
+    "step",
+    "mcp",
+    "windows"
+  ]
+}

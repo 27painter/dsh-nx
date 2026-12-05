@@ -113,6 +113,21 @@ New-Item -ItemType Junction -Path $dst -Target $src
 然后在 `dependencies` 里加 `"dsh-nx": "link:D:/path/to/dsh-nx"`，在 `dsh.profile.bundles` 里加 `"dsh-nx"`。
 两个上游的原始手工安装步骤（仅用于排错对照）归档在 [`docs/upstream-install.md`](docs/upstream-install.md)。
 
+### Codex 与 Antigravity 插件
+
+`dsh-nx` 现已内置 **Codex**（`.codex-plugin/plugin.json`、`.mcp.json`、`hooks/hooks.json`、
+`.agents/plugins/marketplace.json`）与 **Antigravity**（`.antigravity-plugin/plugin.json`、`mcp_config.json`、
+根目录 `hooks.json`、`scripts/antigravity-preflight.mjs`）插件壳，均通过 `dsh-nx serve --ensure-bridge`
+暴露 16 个 `nx_*` 工具：
+
+- **首次连接会冷启动批处理 NX 桥（约 60 秒）**（Codex 配 `startup_timeout_sec: 300`，Antigravity 配
+  `timeoutSeconds: 600`），第二次连接起直接复用常驻桥。
+- **SessionStart 预检**：Codex 跑 `dsh-nx doctor --plugin --soft`；Antigravity 跑
+  `node ./scripts/antigravity-preflight.mjs`（环境完整时静默输出 `{"injectSteps":[]}`，缺件时注入提示并始终 exit `0`）。
+- **Antigravity 说明**：Antigravity 只读 `mcp_config.json` 与根目录 `hooks.json`（会忽略 `.mcp.json`）；
+  由于仓库同时含 Codex 清单，校验请跑非严格的 `agy plugin validate ./`。
+- **不要预先打开 NX 窗口**：`serve --ensure-bridge` 会自己起批处理 NX 会话。
+
 ## 状态
 
 下面所有内容都以这张表为前提。
@@ -152,6 +167,7 @@ New-Item -ItemType Junction -Path $dst -Target $src
 | `lib/capture.mjs` | 74 | 用文件描述符而不是管道跑子进程 |
 | `lib/nx-root.mjs` + `lib/paths.mjs` | 77 + 71 | 「用哪个 NX」只有一处实现，以及布局默认值 |
 | `install.ps1` + `patches/nxopen-journal/` | — | venv、pinned 技能、幂等版本适配补丁、junction、`NX_HOME` |
+| `.codex-plugin/` + `.antigravity-plugin/` + `scripts/` | — | Codex 与 Antigravity 插件清单、`mcp_config.json`/`.mcp.json`、SessionStart 预检钩子与 `assets/` 图标 |
 | `lib/verify_journal.py` + `lib/verify.mjs` | 205 + 227 | 在 NX 里打开 `.prt`，报体数、面数、体积、质量、包围盒；`verify` 拿它和 `--expect-*` 比 |
 | `lib/deliver.mjs` + `lib/deliver-upstream.mjs` | — | 薄壳委托钉死版本的 `cad-deliver-mcp==1.0.1` 检查 STEP/PDF/DXF/DWG/模型存在性/review 报告，并合并 NX 独有的 STL 几何检查（`stl.*`） |
 | `lib/standards.json` | — | **零件属性**半交付取值表，供 `verify --profile half` 核对（镜像自 PyPI `cad-deliver-mcp==1.0.1` 的 `src/cad_deliver/standards.json`，版本钉死在 `lib/upstream.json`） |

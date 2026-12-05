@@ -1,0 +1,17 @@
+{
+  "mcpServers": {
+    "nx": {
+      "command": "node",
+      "args": [
+        "${PLUGIN_ROOT}/bin/dsh-nx.mjs",
+        "serve",
+        "--ensure-bridge"
+      ],
+      "cwd": "${PLUGIN_ROOT}",
+      "env": {
+        "DSH_NX_HOST": "antigravity"
+      },
+      "timeoutSeconds": 600
+    }
+  }
+}
