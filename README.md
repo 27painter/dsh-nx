@@ -106,19 +106,12 @@ dsh-nx setup
 dsh-nx doctor
 ```
 
-Manual steps (used when developing from a local checkout or troubleshooting):
-`dsh plugin --profile desktop add link:<path>`, plus a junction for `@deepseek-ai/dsh-mcp-client` if
-loading via `link:`:
+Manual steps (used when developing from a local checkout):
+`dsh plugin --profile desktop add link:<path>`, then `"dsh-nx": "link:D:/path/to/dsh-nx"` in `dependencies`
+and `"dsh-nx"` in `dsh.profile.bundles`. No `node_modules` shim is needed: `lib/mcp-client.mjs` resolves the
+running host's `@deepseek-ai/dsh-mcp-client` from `DSH_INSTALL_DIR` (including the copy inside `app.asar` of a
+packaged desktop build), and only accepts a locally installed copy at `>= 0.3.0-rc.1`.
 
-```powershell
-New-Item -ItemType Junction -Path "$env:USERPROFILE\.dsh\profiles\desktop\node_modules\dsh-nx" -Target "D:\path\to\dsh-nx"
-$src = "$env:APPDATA\npm\node_modules\@deepseek-ai\dsh\node_modules\@deepseek-ai\dsh-mcp-client"
-$dst = "D:\path\to\dsh-nx\node_modules\@deepseek-ai\dsh-mcp-client"
-New-Item -ItemType Directory -Force -Path (Split-Path $dst) | Out-Null
-New-Item -ItemType Junction -Path $dst -Target $src
-```
-
-Then `"dsh-nx": "link:D:/path/to/dsh-nx"` in `dependencies` and `"dsh-nx"` in `dsh.profile.bundles`.
 Verbatim upstream manual install instructions (for troubleshooting only) are archived in
 [`docs/upstream-install.md`](docs/upstream-install.md).
 
@@ -368,7 +361,7 @@ Symptoms seen on this machine, and what they actually mean:
 | a run stops at `failed to initialize UFUN 948792` | NX cannot reach its licence or profile directory | whitelist `C:\ProgramData\Siemens` and `%LOCALAPPDATA%\Siemens\NX<release>`, or set `UGII_USER_PROFILE_DIR` |
 | verdict fails with a traceback, but the journal finished | a per-step journal logs tracebacks by design | add `--allow-traceback`, or gate on `--expect` |
 | `tools/list` returns nothing | the bridge was started during the MCP handshake, which times out first | `dsh-nx bridge-start` **before** starting dsh |
-| the plugin fails to load with `ERR_MODULE_NOT_FOUND` | a `link:` plugin cannot see `@deepseek-ai/dsh-mcp-client` | add the junction under [The plugin row](#the-plugin-row) |
+| the plugin fails to load with `ERR_MODULE_NOT_FOUND` | the resolver found no `@deepseek-ai/dsh-mcp-client` at `>= 0.3.0-rc.1` — the error lists every path it tried | run it inside dsh (it reads `DSH_INSTALL_DIR`), install the client at `>= 0.3.0-rc.1` in this package, or point `DSH_MCP_CLIENT_PATH` at a copy |
 | `doctor` names a copy on disk | the working tree and the installed copy are separate | update the one it names |
 | the log is 100 bytes though the journal did plenty | NX buffers stdout when it is not a console | judge on `--expect`, or on the journal's own file log |
 | a timeout leaves `ugraf.exe` behind | earlier builds killed only the shell | current versions kill the tree; `--no-kill` is opt-in, not the default |

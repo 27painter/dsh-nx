@@ -3,7 +3,7 @@
   "name": "dsh-nx",
   "displayName": "dsh-nx",
   "description": "Drive Siemens NX (12, 2406, 2506, 2512) with 16 typed MCP tools, log-judged run-journal execution, and .prt geometry verification.",
-  "version": "1.6.0",
+  "version": "1.6.1",
   "logo": "assets/icon.png",
   "suggestedPrompts": [
     "Create a 50 mm block in Siemens NX and verify its volume",

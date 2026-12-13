@@ -99,18 +99,11 @@ dsh-nx setup
 dsh-nx doctor
 ```
 
-手工联调 / 排错步骤（从本地仓库 `link:` 加载时使用）：`dsh plugin --profile desktop add link:<路径>`，
-并让 `@deepseek-ai/dsh-mcp-client` 从仓库真实路径可读：
+手工联调步骤（从本地仓库 `link:` 加载时使用）：`dsh plugin --profile desktop add link:<路径>`，然后在
+`dependencies` 里加 `"dsh-nx": "link:D:/path/to/dsh-nx"`，在 `dsh.profile.bundles` 里加 `"dsh-nx"`。
+**不再需要往 `node_modules` 里补 junction**：`lib/mcp-client.mjs` 会从 `DSH_INSTALL_DIR` 取宿主那份
+`@deepseek-ai/dsh-mcp-client`（打包桌面版在 `app.asar` 内），本地副本只有 `>= 0.3.0-rc.1` 才会被采用。
 
-```powershell
-New-Item -ItemType Junction -Path "$env:USERPROFILE\.dsh\profiles\desktop\node_modules\dsh-nx" -Target "D:\path\to\dsh-nx"
-$src = "$env:APPDATA\npm\node_modules\@deepseek-ai\dsh\node_modules\@deepseek-ai\dsh-mcp-client"
-$dst = "D:\path\to\dsh-nx\node_modules\@deepseek-ai\dsh-mcp-client"
-New-Item -ItemType Directory -Force -Path (Split-Path $dst) | Out-Null
-New-Item -ItemType Junction -Path $dst -Target $src
-```
-
-然后在 `dependencies` 里加 `"dsh-nx": "link:D:/path/to/dsh-nx"`，在 `dsh.profile.bundles` 里加 `"dsh-nx"`。
 两个上游的原始手工安装步骤（仅用于排错对照）归档在 [`docs/upstream-install.md`](docs/upstream-install.md)。
 
 ### Codex 与 Antigravity 插件
@@ -343,7 +336,7 @@ dsh-nx mode           # 看当前是什么
 | 运行停在 `failed to initialize UFUN 948792` | NX 够不到许可或配置目录 | 白名单 `C:\ProgramData\Siemens` 和 `%LOCALAPPDATA%\Siemens\NX<release>`，或设 `UGII_USER_PROFILE_DIR` |
 | 判定因为 traceback 失败，但 journal 其实跑完了 | 分步 try/except 的 journal 本来就会记 traceback | 加 `--allow-traceback`，或用 `--expect` 把关 |
 | `tools/list` 什么都没有 | 桥是在 MCP 握手期间才起的，而握手先超时了 | 先 `dsh-nx bridge-start`，**再**启动 dsh |
-| 插件加载报 `ERR_MODULE_NOT_FOUND` | `link:` 插件看不到 `@deepseek-ai/dsh-mcp-client` | 按[插件行](#插件行)补那条 junction |
+| 插件加载报 `ERR_MODULE_NOT_FOUND` | 解析器没找到 `>= 0.3.0-rc.1` 的 `@deepseek-ai/dsh-mcp-client`，报错里会列出试过的每一条路径 | 在 dsh 里跑（它读 `DSH_INSTALL_DIR`）、在本包内装 `>= 0.3.0-rc.1`，或用 `DSH_MCP_CLIENT_PATH` 指定一份 |
 | `doctor` 点名了磁盘上另一份副本 | 工作区和已安装副本是两处 | 更新它点名的那份 |
 | 日志只有 100 字节，但 journal 干了不少活 | NX 在非控制台环境下缓冲 stdout | 用 `--expect` 判定，或看 journal 自己写的文件日志 |
 | 超时之后 `ugraf.exe` 还在 | 早先的版本只杀 shell | 当前版本杀整棵树；`--no-kill` 是显式选择，不是默认 |

@@ -1,6 +1,6 @@
 {
   "name": "dsh-nx",
-  "version": "1.6.0",
+  "version": "1.6.1",
   "description": "Drive Siemens NX (12, 2406, 2506, 2512) from Codex via 16 typed MCP tools, run-journal verdict judging, and part-level geometry verification.",
   "author": {
     "name": "27painter",
