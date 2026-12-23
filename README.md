@@ -446,6 +446,28 @@ CI needs no NX: the ported sources parse under the 3.6, 3.10 and 3.12 grammars; 
 import and build their dataclasses; the probe reports the right support level for a fake install of
 each interpreter.
 
+## Versions
+
+### 1.6.1
+
+Adds DeepSeek Harness 0.3 compatibility: widens `peerDependencies["@deepseek-ai/dsh-mcp-client"]` to
+`>=0.2.0-rc.1 <0.4.0-0` with a matching `engines.dsh` range, and rewrites `lib/mcp-client.mjs` to
+resolve the running host's copy (`DSH_INSTALL_DIR`, including inside `app.asar` in packaged desktop
+builds) instead of a bare import, removing the need for the `node_modules` junction workaround.
+
+<details>
+<summary>Earlier releases</summary>
+
+- **1.6.0** — Added Codex and Antigravity plugin shells (`.codex-plugin/`, `.antigravity-plugin/`, `.mcp.json`, `mcp_config.json`, `SessionStart` preflight hooks, and package icons), `dsh-nx serve --ensure-bridge` for on-demand batch NX bridge startup, and `doctor --plugin [--host ...] [--soft]`.
+- **1.5.0** — Added idempotent installer skill patching and drift detection for `EVOL233awa/nxopen-journal` (`patches/nxopen-journal/apply_patches.py`), one-command `dsh-nx setup`, read-only missing-piece hints in the dsh plugin when `NX_ENABLE_MCP != "1"`, `docs/upstream-install.md`, and unit/CI coverage for `verify`, `mode`, and patches.
+- **1.4.2** — Dropped `outputSchema` bloat from MCP tools (cutting idle token cost by 64% to 1,216 tokens), added the `serve-handshake` CI gate, and aligned installer/skill documentation (`-Check` instead of nonexistent `-Force`).
+- **1.4.1** — Fixed the broken `1.4.0` build (resolved 19 merge conflict markers across 6 files, restored `cadDeliver` pin and `--profile` handling, aligned PowerShell installer tests) and added `test/no-conflicts.test.mjs` plus `preversion` / `prepublishOnly` test gates.
+- **1.4.0** — Deprecated (broken build with unresolved merge conflict markers); use `1.4.1` or later. Intended changes (tri-state `deliver` delegating to pinned `cad-deliver-mcp==1.0.1` + NX STL checks and unified part/drawing `half` profiles) shipped intact in `1.4.1`.
+- **1.3.1** — Fixed Windows PowerShell 5.1 fresh-install crashes in `install.ps1` via `Invoke-NativeQuiet`, verified NX 2512 / CPython 3.12 (`probe.py` marks 3.12 `verified`), added `--cwd` alias and typo suggestions to `run-journal`, and added PS 5.1 regression tests.
+- **1.3.0** — Added `dsh-nx verify` (measures `.prt` bodies, faces, edges, volume, mass, and bounding box inside batch NX), `dsh-nx deliver`, and `dsh-nx mode normal|half` with `lib/standards.json`.
+
+</details>
+
 ## Licence
 
 MIT, Copyright (c) 2026 27painter — see [LICENSE](LICENSE). Two upstreams, one vendored and one fetched
