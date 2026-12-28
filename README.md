@@ -1,10 +1,12 @@
 # dsh-nx
 
-English | [中文](README.zh.md)
+[![cross-agent: dsh · Codex · Antigravity](https://img.shields.io/static/v1?label=cross-agent&message=dsh%20%C2%B7%20Codex%20%C2%B7%20Antigravity&color=e05a3a&labelColor=1f2937&style=flat-square)](#installing)
+[![npm version](https://img.shields.io/npm/v/dsh-nx?style=flat-square&logo=npm&logoColor=white&label=npm&labelColor=1f2937&color=cb3837)](https://www.npmjs.com/package/dsh-nx)
+[![npm downloads](https://img.shields.io/npm/dt/dsh-nx?style=flat-square&logo=npm&logoColor=white&label=downloads&labelColor=1f2937&color=2ea043)](https://www.npmjs.com/package/dsh-nx)
+[![license](https://img.shields.io/static/v1?label=license&message=MIT&color=3b82f6&labelColor=1f2937&style=flat-square)](LICENSE)
+[![awesome-dsh-plugin](https://img.shields.io/static/v1?label=awesome-dsh-plugin&message=listed&color=3b82f6&labelColor=1f2937&style=flat-square)](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin)
 
-[![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
-[![npm](https://img.shields.io/npm/v/dsh-nx?logo=npm)](https://www.npmjs.com/package/dsh-nx)
-[![awesome-dsh-plugin](https://img.shields.io/static/v1?label=awesome-dsh-plugin&message=listed&color=blue)](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin)
+English | [中文](README.zh.md)
 
 > Other NX MCP servers tell the agent what to do. **dsh-nx tells it whether it actually worked.**
 
