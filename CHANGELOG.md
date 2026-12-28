@@ -2,6 +2,19 @@
 
 All notable changes to `dsh-nx` are documented in this file.
 
+## [1.6.2] - 2026-12-28
+
+### Changed
+- **dsh 0.4.0-rc.1 compatibility (declaration and devDependency only)**: widened `engines.dsh` and
+  `peerDependencies["@deepseek-ai/dsh-mcp-client"]` from `>=0.2.0-rc.1 <0.4.0-0` to
+  `>=0.2.0-rc.1 <0.5.0-0`. dsh checks `engines.dsh` with prereleases included, so the old upper bound
+  excluded `0.4.0-rc.1` even though the `McpClient` surface and `lib/mcp-client.mjs` resolution chain
+  are unchanged.
+- **devDependencies**: `@deepseek-ai/dsh-mcp-client` `^0.3.0-rc.1` -> `^0.4.0-rc.1` (so fallback resolution
+  never hits a stale 0.3 copy).
+- **Compatibility floor unchanged**: `lib/mcp-client.mjs` keeps `MIN_HOST = "0.3.0-rc.1"` so both 0.3 and
+  0.4 hosts resolve their own bundled copy. No runtime code changes.
+
 ## [1.6.1] - 2026-12-13
 
 ### Changed

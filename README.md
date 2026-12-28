@@ -448,16 +448,17 @@ each interpreter.
 
 ## Versions
 
-### 1.6.1
+### 1.6.2
 
-Adds DeepSeek Harness 0.3 compatibility: widens `peerDependencies["@deepseek-ai/dsh-mcp-client"]` to
-`>=0.2.0-rc.1 <0.4.0-0` with a matching `engines.dsh` range, and rewrites `lib/mcp-client.mjs` to
-resolve the running host's copy (`DSH_INSTALL_DIR`, including inside `app.asar` in packaged desktop
-builds) instead of a bare import, removing the need for the `node_modules` junction workaround.
+Adds DeepSeek Harness 0.4.0-rc.1 compatibility: widens `engines.dsh` and
+`peerDependencies["@deepseek-ai/dsh-mcp-client"]` to `>=0.2.0-rc.1 <0.5.0-0`, updates
+`devDependencies["@deepseek-ai/dsh-mcp-client"]` to `^0.4.0-rc.1`, and keeps `MIN_HOST` at
+`0.3.0-rc.1` so both 0.3 and 0.4 hosts resolve their own bundled copy. No runtime code changes.
 
 <details>
 <summary>Earlier releases</summary>
 
+- **1.6.1** — Added DeepSeek Harness 0.3 compatibility: widened `peerDependencies["@deepseek-ai/dsh-mcp-client"]` to `>=0.2.0-rc.1 <0.4.0-0` with a matching `engines.dsh` range, and rewrote `lib/mcp-client.mjs` to resolve the running host's copy (`DSH_INSTALL_DIR`, including inside `app.asar` in packaged desktop builds) instead of a bare import, removing the need for the `node_modules` junction workaround.
 - **1.6.0** — Added Codex and Antigravity plugin shells (`.codex-plugin/`, `.antigravity-plugin/`, `.mcp.json`, `mcp_config.json`, `SessionStart` preflight hooks, and package icons), `dsh-nx serve --ensure-bridge` for on-demand batch NX bridge startup, and `doctor --plugin [--host ...] [--soft]`.
 - **1.5.0** — Added idempotent installer skill patching and drift detection for `EVOL233awa/nxopen-journal` (`patches/nxopen-journal/apply_patches.py`), one-command `dsh-nx setup`, read-only missing-piece hints in the dsh plugin when `NX_ENABLE_MCP != "1"`, `docs/upstream-install.md`, and unit/CI coverage for `verify`, `mode`, and patches.
 - **1.4.2** — Dropped `outputSchema` bloat from MCP tools (cutting idle token cost by 64% to 1,216 tokens), added the `serve-handshake` CI gate, and aligned installer/skill documentation (`-Check` instead of nonexistent `-Force`).

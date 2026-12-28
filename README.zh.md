@@ -419,16 +419,16 @@ CI 不需要 NX：移植后的源码按 3.6 / 3.10 / 3.12 三套语法解析；�
 
 ## 版本
 
-### 1.6.1
+### 1.6.2
 
-适配 DeepSeek Harness 0.3：将 `peerDependencies["@deepseek-ai/dsh-mcp-client"]` 放宽至
-`>=0.2.0-rc.1 <0.4.0-0` 并补齐同区间 `engines.dsh`；重写 `lib/mcp-client.mjs`，优先解析运行中宿主
-自带的副本（`DSH_INSTALL_DIR`，含打包桌面版 `app.asar` 内副本）而不再裸 import，不再需要
-`node_modules` junction 变通方案。
+适配 DeepSeek Harness 0.4.0-rc.1：将 `engines.dsh` 与 `peerDependencies["@deepseek-ai/dsh-mcp-client"]`
+放宽至 `>=0.2.0-rc.1 <0.5.0-0`，`devDependencies["@deepseek-ai/dsh-mcp-client"]` 升至 `^0.4.0-rc.1`，
+`lib/mcp-client.mjs` 的 `MIN_HOST` 保持 `0.3.0-rc.1`（兼顾 0.3 与 0.4 宿主）。无运行时代码改动。
 
 <details>
 <summary>更早版本</summary>
 
+- **1.6.1** — 适配 DeepSeek Harness 0.3：将 `peerDependencies["@deepseek-ai/dsh-mcp-client"]` 放宽至 `>=0.2.0-rc.1 <0.4.0-0` 并补齐同区间 `engines.dsh`；重写 `lib/mcp-client.mjs`，优先解析运行中宿主自带的副本（`DSH_INSTALL_DIR`，含打包桌面版 `app.asar` 内副本）而不再裸 import，不再需要 `node_modules` junction 变通方案。
 - **1.6.0** — 新增 Codex 与 Antigravity 插件壳（`.codex-plugin/`、`.antigravity-plugin/`、`.mcp.json`、`mcp_config.json`、`SessionStart` 预检钩子与图标），新增 `dsh-nx serve --ensure-bridge` 按需拉起批处理 NX 桥，以及 `doctor --plugin [--host ...] [--soft]`。
 - **1.5.0** — 为上游 `EVOL233awa/nxopen-journal` 技能增加幂等安装补丁与漂移检测（`patches/nxopen-journal/apply_patches.py`），新增一键 `dsh-nx setup`、未开启 `NX_ENABLE_MCP=1` 时的缺件提示、`docs/upstream-install.md`，以及 `verify`/`mode`/补丁单测与 CI 门禁。
 - **1.4.2** — 去除 MCP 工具 `outputSchema` 冗余（常驻 token 下降 64% 至 1,216）、加入 `serve-handshake` CI 门禁，并修正安装脚本与技能文档（用 `-Check` 替代不存在的 `-Force`）。
