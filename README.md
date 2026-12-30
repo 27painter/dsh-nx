@@ -139,6 +139,7 @@ Everything below is scoped by this table.
 
 | | state |
 |---|---|
+| NX 2306 (2306.1700, CPython 3.10.9) | Batch only. With `NX_HOME` set, `node test/nx-roundtrip.mjs` built and reopened a 50 mm cube (1 body, 125000 mm³) and detected an uncaught journal exception. MCP tools untested. |
 | NX 2406 (2406.1700, CPython 3.10) | **the reference release.** 16 tools, the skill, `run-journal`, and all four worked examples end to end |
 | NX 2506 / 2512 (CPython 3.12) | **verified on NX 2512.1700** (CPython 3.12.11): `examples/a_model.py` built end-to-end (`bodies=1`, `VOLUME=76223.097 mm³`, `MODEL_DONE`, [#1](https://github.com/27painter/dsh-nx/issues/1)); probe labels 3.12 `verified` |
 | NX 12 (12.0.0.27, CPython 3.6.1) | 16 tools, the skill and `run-journal` on a real part; the worked examples were not re-run here |
