@@ -132,7 +132,7 @@ into `<BaseDir>\dsh-skills\nxopen-journal`, and immediately runs
 ## 3. What `dsh-nx setup` / `install.ps1` automates
 
 1. `[1/5]` Checks host Python >= 3.11.
-2. `[2/5]` Creates `<BaseDir>\venv-nx` and installs `"mcp>=2.2,<3"`, `"pydantic>=2.12,<3"`, and pinned `cad-deliver-mcp==1.0.1` (when not already in `venv-solidworks`/`venv-nx`).
+2. `[2/5]` Creates `<BaseDir>\venv-nx` and installs `"mcp>=2.2,<3"`, `"pydantic>=2.12,<3"`, and pinned `cad-deliver-mcp==1.2.0` (when not already in `venv-solidworks`/`venv-nx`).
 3. `[3/5]` Downloads `nxopen-journal` at `4b77d88`, applies `patches/nxopen-journal/apply_patches.py`, and writes `dsh-nx-skill.json`.
 4. `[4/5]` Probes local NX installations via `lib/probe.py` and sets user-level `NX_HOME` if unset.
 5. `[5/5]` Creates NTFS junctions into `~/.dsh/skills/nxopen-journal` and `~/.codex/skills/nxopen-journal`.

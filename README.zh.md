@@ -165,11 +165,12 @@ dsh-nx doctor
 | `install.ps1` + `patches/nxopen-journal/` | — | venv、pinned 技能、幂等版本适配补丁、junction、`NX_HOME` |
 | `.codex-plugin/` + `.antigravity-plugin/` + `scripts/` | — | Codex 与 Antigravity 插件清单、`mcp_config.json`/`.mcp.json`、SessionStart 预检钩子与 `assets/` 图标 |
 | `lib/verify_journal.py` + `lib/verify.mjs` | 205 + 227 | 在 NX 里打开 `.prt`，报体数、面数、体积、质量、包围盒；`verify` 拿它和 `--expect-*` 比 |
-| `lib/deliver.mjs` + `lib/deliver-upstream.mjs` | — | 薄壳委托钉死版本的 `cad-deliver-mcp==1.0.1` 检查 STEP/PDF/DXF/DWG/模型存在性/review 报告，并合并 NX 独有的 STL 几何检查（`stl.*`） |
-| `lib/standards.json` | — | **零件属性**半交付取值表，供 `verify --profile half` 核对（镜像自 PyPI `cad-deliver-mcp==1.0.1` 的 `src/cad_deliver/standards.json`，版本钉死在 `lib/upstream.json`） |
+| `lib/deliver.mjs` + `lib/deliver-upstream.mjs` | — | 薄壳委托钉死版本的 `cad-deliver-mcp==1.2.0` 检查 STEP/PDF/DXF/DWG/模型存在性/review 报告，并合并 NX 独有的 STL 几何检查（`stl.*`） |
+| `lib/standards.json` | — | **零件属性**半交付取值表，供 `verify --profile half` 核对（镜像自 PyPI `cad-deliver-mcp==1.2.0` 的 `src/cad_deliver/standards.json`，版本钉死在 `lib/upstream.json`） |
+| `lib/mode.mjs` | — | 解析目录级 `.dsh-nx-mode`、全局 `~/.dsh/nx.json` 与 `--profile` 优先级，并输出 `profile_source` |
 | `examples/` | 4 个 journal | 体积自检、冒烟、零件、以及这个零件的 GB A3 工程图 |
 
-`bin/`、`lib/`、`install.ps1` 里的自有代码合计 1,402 行。
+`bin/`、`lib/`、`install.ps1` 共 14 个自有源码文件（不计 `nxsrc/` 移植层与 `test/`）。
 
 ## 三条入口
 
@@ -261,6 +262,23 @@ dsh-nx run-journal .\part.py --print-command       # 只打印命令和环境，
 
 **日志是追加的，且只判本次写入的字节**，所以上一次失败会留在盘上，但不会决定下一次的结论。
 
+## 和外部库怎么配合
+
+`dsh-nx` **不驱动**闭源第三方标准件插件（这类插件通常绑定 GUI、账号登录与 NX 主版本，且无法随 MIT 仓库分发）。标准件和通用件优先使用外部来源落盘，agent 负责非标件建模、装配与交付核验：
+
+| 环节 | 谁来做 |
+|---|---|
+| 标准件 / 通用件（螺栓、螺母、垫圈、销、型材等） | 优先用外部来源生成或提供落盘 `.prt`（NX 自带重用库、用户自建 `.prt` 库、第三方标准件工具） |
+| 非标件 | agent 用 `dsh-nx`（journal 或 16 个 MCP 工具）建模 |
+| 装配 | agent 用 journal 的 `ComponentAssembly.AddComponent`（见 `references/assembly.md` §A.1）把落盘 `.prt` 装进装配体 |
+| 收尾 | `dsh-nx verify <件>.prt` 读回几何 + `dsh-nx deliver <目录>` 检查导出产物 |
+
+**用法约定**：标准件优先用外部来源。用户只给了规格（如“M10×30 螺栓”）而本机没有现成件时，**先问用户有没有现成件或库目录，不要从头画**。这条纪律已通过 `patches/nxopen-journal/apply_patches.py` 写入技能 `SKILL.md`（`nxopen-external-library`）。
+
+**NX 自带重用库清单（本机 NX 2406 实测）**：位于 `%NX_HOME%\NXPARTS\Reuse Library\Reuse Examples\Standard Parts\`（GB 8 / DIN 9 / JIS 15 / ANSI Inch 8 / ANSI Metric 4 / UNI 5），其中 GB 下有 Bolt / Nut / Pin / Profile / Washer 共 8 个 `.prt`（每个配 `.krx` 与 `.bmp`）。注意目录名就是 **`Reuse Examples`——这是西门子随安装分发的示例库，覆盖面窄（没有轴承、键等）**，缺件时应照实告诉用户“库里没有”，由用户自建 `.prt` 目录或第三方工具补齐。
+
+**交付边界**：`dsh-nx verify <件>.prt` 能实测外部库件的体数、面数、边数、体积、质量与包围盒，但**不得声称国标身份已验证**；`verify --profile half` 若因内置材料（如 `NX_Material=Steel`）不是 `lib/standards.json` 牌号或缺少 `Ra` 判 FAIL，照实报给用户（补齐牌号/`Ra` 后重跑，或接受 FAIL），这是属性口径不同，不是故障。详见 [`docs/delivery.md`](docs/delivery.md#外部库件标准件--重用库-prt的检查边界)。
+
 ## 交付检查
 
 `run-journal` 回答的是「journal 跑完了没有」。还有两个命令回答下一个问题。
@@ -287,7 +305,7 @@ OK  11.4s  -> part.verify.json
 
 **`deliver` —— 查其他产物。** 不需要 NX：把 STEP、PDF（PyMuPDF）、DXF（`ezdxf`）、DWG、原生模型存在性、
 review 报告和 GB 规则（`LEGACY_COMPAT` / `GB_T_TIER1` / `GEOMETRY_ONLY`）委托给钉死版本的
-`cad-deliver-mcp==1.0.1`（按 `NX_DELIVER_PYTHON` → `venv-solidworks` → `venv-nx` → `python` 顺序找解释器），
+`cad-deliver-mcp==1.2.0`（按 `NX_DELIVER_PYTHON` → `venv-solidworks` → `venv-nx` → `python` 顺序找解释器），
 并把 NX 独有的 STL 检查（`stl.parsed`、`stl.triangles`、`stl.bbox`）合并进 `delivery.json`。
 未装 `cad-deliver-mcp` 时**绝不静默降级**，写出 `verdict: "unknown"`（`cad_deliver.imported`）并以
 exit `2` 退出。完整检查项、退出码以及与 `cad-deliver-mcp` / `dsh-sw-cad` 的对照见 [`docs/delivery.md`](docs/delivery.md)。
@@ -308,11 +326,11 @@ stl     sw_test.stl  67284 B
 model   sw_test.prt  204099 B
   warn model.unchecked       geometry not verified: reading a native part needs the application
 profile: normal
-verdict: pass  (0 failure(s), 1 warning(s), 0 not checked)  -> D:\nx-work\delivery.json
+verdict: pass  (0 failure(s), 1 warning(s), 0 blocked)  -> D:\nx-work\delivery.json
 ```
 
 退出码：`0`（`pass`）、`1`（`fail`）、`2`（`unknown`——缺 `cad-deliver-mcp`、缺 `ezdxf`/`PyMuPDF`
-或缺 DWG 转换器，**绝不**报成 `pass`）、`3`（用法或路径错误）。
+或缺 DWG 转换器，**绝不**报成 `pass`）、`3`（用法/路径错误，含非法或冲突的 `.dsh-nx-mode`，不写 `delivery.json`）。`verify` 与 `mode` 对非法 `--profile` 或 `.dsh-nx-mode` 退出 `2`。
 
 **两种模式（零件 `half` 与图纸 `half` 区分）。** `normal`（默认）查文件本身；**`half`** 因命令而异：
 - **零件级 `half`（`dsh-nx verify --profile half`）**：在 NX 内读取 **`.prt` 零件部件属性与命名表达式**，
@@ -321,11 +339,16 @@ verdict: pass  (0 failure(s), 1 warning(s), 0 not checked)  -> D:\nx-work\delive
   `cad-deliver-mcp --profile half` 从 **DXF/DWG 图纸文字层**核对材料、配合与 `Ra`（并提醒 `.prt` 属性核对需跑 `dsh-nx verify --profile half`）。
 
 ```powershell
-dsh-nx mode half      # 设一次，之后 verify（零件级 half）与 deliver（图纸级 half）自动沿用
-dsh-nx mode           # 看当前是什么
+# 推荐：按目录绑定交付模式（写入输出目录，不影响其他任务）
+Set-Content -Path "<输出目录>\.dsh-nx-mode" -Value half
+
+dsh-nx mode half      # 设全局默认值（写入 ~/.dsh/nx.json，含 profileSetAt）
+dsh-nx mode           # 显示生效值、来源与设置时间
 ```
 
-模式按任务定一次，不按零件问。`verify.json` / `delivery.json` 会写 `profile` 和仍未检查的项：**无论是零件级还是图纸级半交付的 pass 都不是全合规**。
+优先级：`--profile` > `<目录>/.dsh-nx-mode`（单行 `normal` 或 `half`，非法值直接报错不猜）> `~/.dsh/nx.json` > `normal`。`dsh-nx mode` 无参仅检查当前工作目录的 `.dsh-nx-mode`（在交付目录里跑才看得到目录绑定），输出三种格式：`half (source: dir, <路径>)`、`half (source: config, set <UTC ISO>)` 或 `normal (source: default)`。
+
+模式按任务定一次，不按零件问。`verify.json` / `delivery.json` 会写 `profile`、`profile_source`（`"flag"` / `"dir"` / `"config"` / `"default"`）和仍未检查的项：**无论是零件级还是图纸级半交付的 pass 都不是全合规**。技能已内置该纪律（`nxopen-delivery-gate`：退出码 `2` = `unknown`，不得当 `pass` 汇报）。
 
 它不查：公差选得对不对（只查是不是取自表里）、材料是否合适、审签、尺寸链闭合。
 
@@ -369,8 +392,8 @@ NX 12 的程序集重编，而加载未签名 DLL 需要 NX Open .NET 作者许�
 **技能 —— [`EVOL233awa/nxopen-journal`](https://github.com/EVOL233awa/nxopen-journal) 的
 `4b77d88`（v1.3.0），MIT。** 作者是另一个人，不是这个账号。安装时以 zip 取回并 junction 进来；
 不 vendor，所以你拿到的是上游代码，著作权也归他们。由于上游原本只面向 NX 12，`install.ps1` 在解压后会
-立刻执行 [`patches/nxopen-journal/apply_patches.py`](patches/nxopen-journal/apply_patches.py) 的四项幂等补丁
-（`SKILL.md` 按版本列出 3.6.1 / 3.10 / 3.12、`scripts/check_journal.py` 支持 `--python-version` 与
+立刻执行 [`patches/nxopen-journal/apply_patches.py`](patches/nxopen-journal/apply_patches.py) 的六项幂等补丁
+（`SKILL.md` 按版本列出 3.6.1 / 3.10 / 3.12、外部库优先纪律与交付门禁纪律、`scripts/check_journal.py` 支持 `--python-version` 与
 `--print-python`、`agents/openai.yaml` 更新适用版本、`verify_check_rules.py` 增加 3.10 版本门控自测），
 并由 `dsh-nx doctor` 实时校验补丁是否漂移。
 
@@ -422,14 +445,14 @@ CI 不需要 NX：移植后的源码按 3.6 / 3.10 / 3.12 三套语法解析；�
 
 ## 版本
 
-### 1.6.2
+### 1.7.0
 
-适配 DeepSeek Harness 0.4.0-rc.1：将 `engines.dsh` 与 `peerDependencies["@deepseek-ai/dsh-mcp-client"]`
-放宽至 `>=0.2.0-rc.1 <0.5.0-0`，`devDependencies["@deepseek-ai/dsh-mcp-client"]` 升至 `^0.4.0-rc.1`，
-`lib/mcp-client.mjs` 的 `MIN_HOST` 保持 `0.3.0-rc.1`（兼顾 0.3 与 0.4 宿主）。无运行时代码改动。
+钉版 `cad-deliver-mcp` 升至 `1.2.0`，补齐 `SECURITY.md` 与 `.gitattributes`；技能新增外部库优先（`nxopen-external-library`）与交付门禁（`nxopen-delivery-gate`）两条补丁并配静态断言；新增目录级 `.dsh-nx-mode`、`profile_source` 来源追溯与新版 `dsh-nx mode` 输出格式，并统一非法/冲突模式配置与参数错误的退出码（`deliver` 退出 `3`，`verify`/`mode` 退出 `2`）。
 
 <details>
 <summary>更早版本</summary>
+
+- **1.6.2** — 适配 DeepSeek Harness 0.4.0-rc.1：将 `engines.dsh` 与 `peerDependencies["@deepseek-ai/dsh-mcp-client"]` 放宽至 `>=0.2.0-rc.1 <0.5.0-0`，`devDependencies["@deepseek-ai/dsh-mcp-client"]` 升至 `^0.4.0-rc.1`，`lib/mcp-client.mjs` 的 `MIN_HOST` 保持 `0.3.0-rc.1`（兼顾 0.3 与 0.4 宿主）。无运行时代码改动。
 
 - **1.6.1** — 适配 DeepSeek Harness 0.3：将 `peerDependencies["@deepseek-ai/dsh-mcp-client"]` 放宽至 `>=0.2.0-rc.1 <0.4.0-0` 并补齐同区间 `engines.dsh`；重写 `lib/mcp-client.mjs`，优先解析运行中宿主自带的副本（`DSH_INSTALL_DIR`，含打包桌面版 `app.asar` 内副本）而不再裸 import，不再需要 `node_modules` junction 变通方案。
 - **1.6.0** — 新增 Codex 与 Antigravity 插件壳（`.codex-plugin/`、`.antigravity-plugin/`、`.mcp.json`、`mcp_config.json`、`SessionStart` 预检钩子与图标），新增 `dsh-nx serve --ensure-bridge` 按需拉起批处理 NX 桥，以及 `doctor --plugin [--host ...] [--soft]`。

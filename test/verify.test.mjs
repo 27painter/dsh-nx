@@ -1,10 +1,16 @@
 // Unit tests for lib/verify.mjs pure comparison & expectation parsing (no NX required).
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
-import { compare, near, parseExpectations, readVerifyJson } from "../lib/verify.mjs";
+import { DIR_MODE_FILE, resolveProfile } from "../lib/mode.mjs";
+import { buildVerifyRecord, compare, near, parseExpectations, readVerifyJson } from "../lib/verify.mjs";
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const CLI = path.join(HERE, "..", "bin", "dsh-nx.mjs");
 
 // 1. Volume within tolerance & exact boundary (changing <= to < in near() must fail).
 assert.equal(near(100, 100, 0.01), true);
@@ -97,4 +103,56 @@ try {
   fs.rmSync(tmp, { recursive: true, force: true });
 }
 
-console.log("verify: 7 unit test groups behave as intended");
+// 8. profile_source resolution & invalid .dsh-nx-mode rejection for verify.
+const tmpVerify = fs.mkdtempSync(path.join(os.tmpdir(), "dsh-nx-verify-mode-"));
+try {
+  const partFile = path.join(tmpVerify, "sample.prt");
+  fs.writeFileSync(partFile, "stub", "utf8");
+  const fakeCfg = path.join(tmpVerify, "nx.json");
+
+  assert.equal(resolveProfile([], [partFile], { cfgFile: fakeCfg }).source, "default");
+  fs.writeFileSync(fakeCfg, JSON.stringify({ profile: "half" }), "utf8");
+  assert.equal(resolveProfile([], [partFile], { cfgFile: fakeCfg }).source, "config");
+  fs.writeFileSync(path.join(tmpVerify, DIR_MODE_FILE), "half\n", "utf8");
+  const dirMode = resolveProfile([], [partFile], { cfgFile: fakeCfg });
+  assert.equal(dirMode.profile, "half");
+  assert.equal(dirMode.source, "dir");
+  assert.equal(resolveProfile(["--profile", "normal"], [partFile], { cfgFile: fakeCfg }).source, "flag");
+
+  const rec = buildVerifyRecord({
+    partPath: partFile,
+    options: { profile: "half", tol: 0.01, expect: {} },
+    profileSource: "dir",
+    report: { bodies: 1 },
+    problems: [],
+    payload: { seconds: 1.2, log: "log.txt", nx_root: "D:\\UG" },
+  });
+  assert.equal(rec.profile, "half");
+  assert.equal(rec.profile_source, "dir");
+
+  const parsedFlag = parseExpectations([partFile, "--profile", "half"]);
+  assert.equal(parsedFlag.profileExplicit, true);
+  assert.equal(parsedFlag.profile, "half");
+  const parsedNoFlag = parseExpectations([partFile]);
+  assert.equal(parsedNoFlag.profileExplicit, false);
+  assert.throws(() => parseExpectations([partFile, "--profile", "bogus"]), /unknown --profile/);
+
+  const badFlagVerify = spawnSync(process.execPath, [CLI, "verify", partFile, "--profile", "bogus"], {
+    encoding: "utf8",
+    env: { ...process.env, USERPROFILE: tmpVerify, HOME: tmpVerify },
+  });
+  assert.equal(badFlagVerify.status, 2, `invalid --profile must exit 2: ${badFlagVerify.stderr}`);
+  assert.match(badFlagVerify.stderr, /unknown --profile/i);
+
+  fs.writeFileSync(path.join(tmpVerify, DIR_MODE_FILE), "bogus\n", "utf8");
+  const badVerify = spawnSync(process.execPath, [CLI, "verify", partFile], {
+    encoding: "utf8",
+    env: { ...process.env, USERPROFILE: tmpVerify, HOME: tmpVerify },
+  });
+  assert.equal(badVerify.status, 2, `invalid .dsh-nx-mode must exit 2 before NX runs: ${badVerify.stderr}`);
+  assert.match(badVerify.stderr, /invalid delivery mode/i);
+} finally {
+  fs.rmSync(tmpVerify, { recursive: true, force: true });
+}
+
+console.log("verify: 8 unit test groups behave as intended");

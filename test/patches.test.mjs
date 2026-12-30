@@ -44,6 +44,9 @@ function writeFixture(root) {
       "",
       "`DexManager` 在 NX12 没有 Parasolid 导出方法。",
       "",
+      "8. 不修改 NX 安装目录（默认 `D:\\UG-NX12`，可用 `NX_HOME` 覆盖）；脚本与模型保存到用户工作区。",
+      "9. 回放前要求用户备份当前 Part；先用最小用例（新建 Part + 方块 + 保存）验证环境，再跑正式脚本。",
+      "",
       "4. 按域文件配方生成 journal（`main()`、Session、部件新建/打开、保存、日志与阶段断言）。",
       "5. `python scripts/check_journal.py <journal.py>` 静态检查。豁免标记：整文件探针写 `# check_journal: allow-probes`，单行负向对照写 `# check_journal: expected-raise`。",
       "",
@@ -185,7 +188,19 @@ try {
   // 2. Apply patches -> exits 0, target strings present
   const apply = runPatcher(["--skill-dir", tmp]);
   assert.equal(apply.status, 0, apply.stdout + apply.stderr);
-  assert.match(fs.readFileSync(path.join(tmp, "SKILL.md"), "utf8"), /3\.10/);
+  const patchedSkill = fs.readFileSync(path.join(tmp, "SKILL.md"), "utf8");
+  assert.match(patchedSkill, /3\.10/);
+  for (const token of [
+    "外部来源",
+    "Reuse Library",
+    "Reuse Examples",
+    "AddComponent",
+    "退出码 2",
+    "不得当 pass",
+    "dsh-nx verify",
+  ]) {
+    assert.ok(patchedSkill.includes(token), `patched SKILL.md missing token: ${token}`);
+  }
   assert.match(fs.readFileSync(path.join(tmp, "scripts", "check_journal.py"), "utf8"), /--python-version/);
 
   // 3. --check after apply -> exits 0 (applied)
@@ -212,7 +227,19 @@ try {
   const applyDrifted = runPatcher(["--skill-dir", tmp]);
   assert.equal(applyDrifted.status, 1);
 
-  console.log("patches: 5 cases (pending, apply, check, idempotent, drift) behave as intended");
+  // 6. Removing only iron-rule #9 causes nxopen-external-library to report DRIFTED.
+  writeFixture(tmp);
+  const missingRule9 = fs
+    .readFileSync(path.join(tmp, "SKILL.md"), "utf8")
+    .replace("9. 回放前要求用户备份当前 Part；先用最小用例（新建 Part + 方块 + 保存）验证环境，再跑正式脚本。\n", "");
+  fs.writeFileSync(path.join(tmp, "SKILL.md"), missingRule9, "utf8");
+  const rule9Drifted = runPatcher(["--skill-dir", tmp, "--check", "--json"]);
+  assert.equal(rule9Drifted.status, 1);
+  const rule9Report = JSON.parse(rule9Drifted.stdout);
+  const extPatch = rule9Report.patches.find((p) => p.id === "nxopen-external-library");
+  assert.ok(extPatch && extPatch.state === "drifted", `expected nxopen-external-library drifted, got ${JSON.stringify(extPatch)}`);
+
+  console.log("patches: 6 cases (pending, apply, check, idempotent, drift, rule9-drift) behave as intended");
 } finally {
   fs.rmSync(tmp, { recursive: true, force: true });
 }

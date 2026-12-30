@@ -2,6 +2,19 @@
 
 All notable changes to `dsh-nx` are documented in this file.
 
+## [1.7.0] - 2026-12-30
+
+### Changed
+- **Pin `cad-deliver-mcp` `1.0.1` → `1.2.0`**: updated `lib/upstream.json` (`validated: "2026-12-30"`), `lib/deliver-upstream.mjs` fallback, `lib/standards.json` (`_comment`/`_source` metadata only; table entries unchanged), `docs/delivery.md`, `docs/upstream-install.md`, `README.md`, `README.zh.md`, `test/install-probe.ps1`, and `test/antigravity-plugin.test.mjs`. Documented `1.2.0` field-based material extraction, optional `heat_treatment`/`surface_treatment`/`general_tolerance`, `φ40H7` single-tolerance fits, and `not_checked` in both modes.
+- **`dsh-nx mode` output format (breaking for bare-value parsers)**: no-arg `dsh-nx mode` now prints `<value> (source: dir, <path>)`, `<value> (source: config, set <UTC ISO>)`, or `normal (source: default)` (checking `.dsh-nx-mode` in cwd only). `dsh-nx mode <normal|half>` also records `profileSetAt` in `~/.dsh/nx.json`.
+- **Unified config/usage exit codes & `blocked` label**: invalid or conflicting `.dsh-nx-mode` exits `3` in `deliver` (no `delivery.json` written) and `2` in `verify`/`mode`; `verify` now rejects unknown `--profile` values with exit `2` instead of silently coercing to `normal`. `deliver` summary lines now report `<N> blocked` (distinct from `not checked: ...` items).
+
+### Added
+- **Repository hygiene**: added `SECURITY.md` (included in `package.json` `files`) and `.gitattributes` (`*.ps1` CRLF, source/docs LF, CAD/binary assets marked binary).
+- **External library priority**: added skill patch #5 (`nxopen-external-library`) in `patches/nxopen-journal/apply_patches.py`, README section "和外部库怎么配合" / "Working with external standard-part libraries" (with NX 2406 `Reuse Examples` inventory and boundaries), external-part boundary notes in `docs/delivery.md`, and `test/external-library.test.mjs`.
+- **Directory-level delivery mode & provenance**: added `lib/mode.mjs` supporting `.dsh-nx-mode` (`--profile` > `<dir>/.dsh-nx-mode` > `~/.dsh/nx.json` > `normal`; invalid or conflicting values fail loudly). Both `verify.json` and `delivery.json` (and `--json` stdout) now include `profile_source` (`flag` / `dir` / `config` / `default`).
+- **Delivery gate discipline**: added skill patch #6 (`nxopen-delivery-gate`) enforcing `dsh-nx verify`/`deliver` and "exit `2` = `unknown` is not a pass", added per-run text caching in `apply_patches.py` so chained same-file patches work under `--check`, and added `test/delivery-gate.test.mjs`.
+
 ## [1.6.2] - 2026-12-28
 
 ### Changed

@@ -7,6 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { DIR_MODE_FILE } from "../lib/mode.mjs";
 import { resolveDeliverPython } from "../lib/deliver-upstream.mjs";
 import { resolveLayout } from "../lib/paths.mjs";
 
@@ -142,6 +143,32 @@ doc.saveas(os.path.join(base, name))
 
 function buildDxf(dir, filename, mode = "ok") {
   const res = spawnSync(PY, ["-c", BUILD_DXF, dir, filename, mode], { encoding: "utf8" });
+  assert.equal(res.status, 0, `ezdxf must build ${filename}:\n${res.stdout}\n${res.stderr}`);
+}
+
+function buildCustomDxf(dir, filename, notes) {
+  const script = [
+    "import json, os, sys, ezdxf",
+    "base, name, notes = sys.argv[1], sys.argv[2], json.loads(sys.argv[3])",
+    "doc = ezdxf.new('R2018', setup=True)",
+    "doc.header['$INSUNITS'] = 4",
+    "doc.layers.add('粗实线', lineweight=50)",
+    "doc.layers.add('细实线', lineweight=13)",
+    "doc.styles.add('GB', font='fangsong.ttf')",
+    "msp = doc.modelspace()",
+    "msp.add_lwpolyline([(0, 0), (100, 0), (100, 60), (0, 60)], close=True, dxfattribs={'layer': '粗实线'})",
+    "msp.add_linear_dim(base=(0, -12), p1=(0, 0), p2=(100, 0)).render()",
+    "blk = doc.blocks.new('TITLEBLOCK')",
+    "blk.add_lwpolyline([(0, 0), (180, 0), (180, 40), (0, 40)], close=True)",
+    "sheet = doc.layouts.get('Layout1')",
+    "sheet.dxf.paper_width, sheet.dxf.paper_height = 420, 297",
+    "sheet.add_blockref('TITLEBLOCK', (10, 10))",
+    "for i, text in enumerate(notes):",
+    "    sheet.add_text(text, dxfattribs={'height': 4, 'style': 'GB'}).set_placement((20, 60 - i * 7))",
+    "doc.saveas(os.path.join(base, name))",
+  ].join("\n");
+  fs.mkdirSync(dir, { recursive: true });
+  const res = spawnSync(PY, ["-c", script, dir, filename, JSON.stringify(notes)], { encoding: "utf8" });
   assert.equal(res.status, 0, `ezdxf must build ${filename}:\n${res.stdout}\n${res.stderr}`);
 }
 
@@ -300,7 +327,94 @@ try {
   assert.equal(deliverRaw([good, "--profile"]).code, 3, "missing --profile value must exit 3");
   assert.equal(deliverRaw([good, "--bogus"]).code, 3, "unknown option must exit 3");
 
-  console.log("deliver: 10 test groups behave as intended");
+  // 11. profile_source provenance across default, config, dir (.dsh-nx-mode), and flag (--profile).
+  assert.equal(goodRun.report.profile_source, "default");
+  const cfgPath = path.join(root, ".dsh", "nx.json");
+  fs.mkdirSync(path.dirname(cfgPath), { recursive: true });
+  fs.writeFileSync(cfgPath, JSON.stringify({ profile: "normal" }), "utf8");
+  const cfgRun = deliver(good, ["--json"]);
+  assert.equal(cfgRun.code, 0, cfgRun.stderr);
+  assert.equal(cfgRun.report.profile_source, "config");
+  const cfgStdoutJson = JSON.parse(cfgRun.stdout.trim().split(/\r?\n/).pop());
+  assert.equal(cfgStdoutJson.profile_source, "config");
+
+  const dirModeHalf = path.join(root, "dir-mode-half");
+  buildCustomDxf(dirModeHalf, "half.dxf", ["比例 1:2", "材料：45", "φ40H7/g6", "Ra 1.6"]);
+  fs.writeFileSync(path.join(dirModeHalf, DIR_MODE_FILE), "half\n", "utf8");
+  const dirRun = deliver(dirModeHalf, ["--json"]);
+  assert.equal(dirRun.code, 0, `dir .dsh-nx-mode=half must pass:\n${dirRun.stdout}${dirRun.stderr}`);
+  assert.equal(dirRun.report.profile, "half");
+  assert.equal(dirRun.report.profile_source, "dir");
+  const dirStdoutJson = JSON.parse(dirRun.stdout.trim().split(/\r?\n/).pop());
+  assert.equal(dirStdoutJson.profile_source, "dir");
+
+  const flagRun = deliver(dirModeHalf, ["--profile", "normal", "--json"]);
+  assert.equal(flagRun.code, 0, flagRun.stderr);
+  assert.equal(flagRun.report.profile, "normal");
+  assert.equal(flagRun.report.profile_source, "flag");
+  const flagStdoutJson = JSON.parse(flagRun.stdout.trim().split(/\r?\n/).pop());
+  assert.equal(flagStdoutJson.profile_source, "flag");
+
+  const dirModeBad = path.join(root, "dir-mode-bad");
+  fs.mkdirSync(dirModeBad);
+  fs.writeFileSync(path.join(dirModeBad, DIR_MODE_FILE), "full\n", "utf8");
+  stepFile(path.join(dirModeBad, "part.step"), "AUTOMOTIVE_DESIGN", 300, 100);
+  const badDirRun = deliver(dirModeBad);
+  assert.equal(badDirRun.code, 3, "invalid .dsh-nx-mode must exit 3");
+  assert.equal(badDirRun.report, null, "invalid .dsh-nx-mode must not write delivery.json");
+  assert.match(badDirRun.stderr, /invalid delivery mode/i);
+
+  const dirModeNormal = path.join(root, "dir-mode-normal");
+  fs.mkdirSync(dirModeNormal);
+  fs.writeFileSync(path.join(dirModeNormal, DIR_MODE_FILE), "normal\n", "utf8");
+  stepFile(path.join(dirModeNormal, "part.step"), "AUTOMOTIVE_DESIGN", 300, 100);
+  const conflictRun = deliverRaw([dirModeHalf, dirModeNormal]);
+  assert.equal(conflictRun.code, 3, "conflicting .dsh-nx-mode across targets must exit 3");
+  assert.match(conflictRun.stderr, /conflicting \.dsh-nx-mode/i);
+
+  assert.match(goodRun.stdout, /0 blocked\)/, "deliver summary must report blocked count, not 'not checked'");
+  assert.match(goodRun.stdout, /^not checked:/m, "non-quiet deliver must list not_checked items");
+  assert.match(dirRun.stdout, /0 blocked\)/, "half deliver summary must report blocked count, not 'not checked'");
+  assert.match(dirRun.stdout, /^not checked:/m, "non-quiet half deliver must list not_checked items");
+  fs.rmSync(cfgPath, { force: true });
+
+  // 12. cad-deliver-mcp 1.2.0 pin alignment, field-based material extraction, optional declarations, and not_checked.
+  assert.equal(goodRun.report.upstream.pinned, "1.2.0");
+  assert.equal(goodRun.report.upstream.version, "1.2.0");
+  assert.ok(
+    Array.isArray(goodRun.report.not_checked) && goodRun.report.not_checked.length > 0,
+    `normal mode must populate not_checked, got ${JSON.stringify(goodRun.report.not_checked)}`,
+  );
+
+  const q345Dir = path.join(root, "dxf-120-q345");
+  buildCustomDxf(q345Dir, "q345.dxf", ["比例 1:2", "材料：Q345", "数量 20 件", "Ra 1.6"]);
+  const q345Run = deliver(q345Dir, ["--profile", "half"]);
+  assert.equal(q345Run.code, 1);
+  const q345Fail = q345Run.report.files.flatMap((f) => f.checks.filter((c) => !c.ok).map((c) => c.id));
+  assert.ok(q345Fail.includes("standards.material_table"), `expected material_table fail, got ${q345Fail}`);
+  assert.ok(q345Fail.includes("standards.material"), `expected material fail, got ${q345Fail}`);
+
+  const noMatDir = path.join(root, "dxf-120-nomat");
+  buildCustomDxf(noMatDir, "nomat.dxf", ["比例 1:45", "总长45 宽20", "Ra 1.6"]);
+  const noMatRun = deliver(noMatDir, ["--profile", "half"]);
+  assert.equal(noMatRun.code, 1);
+  const noMatFail = noMatRun.report.files.flatMap((f) => f.checks.filter((c) => !c.ok).map((c) => c.id));
+  assert.ok(noMatFail.includes("standards.material"), `expected material fail, got ${noMatFail}`);
+
+  const optOkDir = path.join(root, "dxf-120-opt-ok");
+  buildCustomDxf(optOkDir, "ok.dxf", [
+    "比例 1:2",
+    "材料：45",
+    "Ra 1.6",
+    "φ40H7",
+    "热处理：淬火+回火",
+    "表面处理：发黑",
+    "GB/T 1804-m",
+  ]);
+  const optOkRun = deliver(optOkDir, ["--profile", "half"]);
+  assert.equal(optOkRun.code, 0, `valid 1.2.0 optional declarations must pass:\n${optOkRun.stdout}${optOkRun.stderr}`);
+
+  console.log("deliver: 12 test groups behave as intended");
 } finally {
   fs.rmSync(root, { recursive: true, force: true });
 }

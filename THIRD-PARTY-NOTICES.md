@@ -33,13 +33,13 @@ No upstream logic was rewritten beyond what those changes require.
   `~/.dsh/skills` and `~/.codex/skills`
 
 Not vendored: nothing of it is in this repository, and nothing of it is redistributed. After
-extracting the pinned archive (`4b77d88`), `install.ps1` applies four idempotent patches from
+extracting the pinned archive (`4b77d88`), `install.ps1` applies six idempotent patches from
 [`patches/nxopen-journal/apply_patches.py`](patches/nxopen-journal/apply_patches.py) because upstream
 was written for NX 12 only:
 
 | file | change |
 |---|---|
-| `SKILL.md` | lists 3.6.1 / 3.10 / 3.12 per NX release and documents `--python-version` / `--print-python` |
+| `SKILL.md` | lists 3.6.1 / 3.10 / 3.12 per NX release, documents `--python-version` / `--print-python`, adds external-library preference (`nxopen-external-library`), and enforces the delivery gate (`nxopen-delivery-gate`) |
 | `scripts/check_journal.py` | adds `--python-version`, `--print-python`, and version-gated API traps |
 | `agents/openai.yaml` | updates release scope to NX 12 / 2406 / 2506 |
 | `scripts/tests/verify_check_rules.py` | adds a 3.10 version-gating selftest |

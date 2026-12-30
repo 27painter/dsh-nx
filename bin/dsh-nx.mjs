@@ -15,6 +15,7 @@ import { parseRunJournalArgs, runJournal } from "../lib/run-journal.mjs";
 import { verifyPart } from "../lib/verify.mjs";
 import { deliver } from "../lib/deliver.mjs";
 import { readCadDeliverPin, resolveDeliverPython } from "../lib/deliver-upstream.mjs";
+import { DIR_MODE_FILE, readDirModeFile, readGlobalMode } from "../lib/mode.mjs";
 
 const LOG = "[dsh-nx]";
 const say = (m) => console.error(`${LOG} ${m}`);
@@ -159,7 +160,7 @@ function checkSkillPatches(layout) {
             .join(", ");
           return {
             state: parsed.status,
-            detail: broken || "all 4 release-awareness patches present",
+            detail: broken || `all ${(parsed.patches || []).length} skill patches present`,
             checked: true,
           };
         }
@@ -509,15 +510,6 @@ function cmdServe(argv = []) {
 }
 
 // ------------------------------------------------------------------- mode
-function readProfile() {
-  try {
-    const cfg = JSON.parse(fs.readFileSync(configPath(), "utf8"));
-    return cfg.profile === "half" || cfg.profile === "normal" ? cfg.profile : null;
-  } catch {
-    return null;
-  }
-}
-
 function cmdMode(argv) {
   const file = configPath();
   const wanted = argv[0];
@@ -526,17 +518,37 @@ function cmdMode(argv) {
     cfg = JSON.parse(fs.readFileSync(file, "utf8")) || {};
   } catch {}
   if (!wanted) {
-    console.log(cfg.profile || "normal");
+    const cwdModeFile = path.join(process.cwd(), DIR_MODE_FILE);
+    if (exists(cwdModeFile)) {
+      let dirMode;
+      try {
+        dirMode = readDirModeFile(cwdModeFile);
+      } catch (err) {
+        say(err.message);
+        process.exit(2);
+      }
+      console.log(`${dirMode} (source: dir, ${cwdModeFile})`);
+      return;
+    }
+    const globalMode = readGlobalMode(file);
+    if (globalMode.profile) {
+      const suffix = globalMode.profileSetAt ? `, set ${globalMode.profileSetAt}` : "";
+      console.log(`${globalMode.profile} (source: config${suffix})`);
+      return;
+    }
+    console.log("normal (source: default)");
     return;
   }
   if (wanted !== "normal" && wanted !== "half") {
     say(`mode takes "normal" or "half" (got ${wanted})`);
     process.exit(2);
   }
+  const profileSetAt = new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
   cfg.profile = wanted;
+  cfg.profileSetAt = profileSetAt;
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, JSON.stringify(cfg, null, 2) + "\n", "utf8");
-  say(`delivery profile: ${wanted}`);
+  say(`delivery profile: ${wanted} (source: config, set ${profileSetAt})`);
   if (wanted === "half") {
     say("half profile: `dsh-nx verify` checks .prt part attributes/expressions against lib/standards.json; `dsh-nx deliver` checks DXF/DWG drawing text via cad-deliver-mcp (审签 and 尺寸链闭合 are still not checked)");
   }
@@ -576,12 +588,7 @@ switch (cmd) {
     say("stop file written");
     break;
   case "deliver": {
-    const args = process.argv.slice(3);
-    if (!args.some((a) => a === "--profile" || a.startsWith("--profile="))) {
-      const saved = readProfile();
-      if (saved) args.push("--profile", saved);
-    }
-    process.exitCode = deliver(args);
+    process.exitCode = deliver(process.argv.slice(3));
     break;
   }
   case "mode": {
@@ -589,14 +596,7 @@ switch (cmd) {
     break;
   }
   case "verify": {
-    const args = process.argv.slice(3);
-    // A profile named on the command line wins; otherwise the one saved by
-    // `dsh-nx mode`, so a batch is not asked once per part.
-    if (!args.some((a) => a === "--profile" || a.startsWith("--profile="))) {
-      const saved = readProfile();
-      if (saved) args.push("--profile", saved);
-    }
-    process.exitCode = await verifyPart(args);
+    process.exitCode = await verifyPart(process.argv.slice(3));
     break;
   }
   case "run-journal": {

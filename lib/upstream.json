@@ -15,8 +15,8 @@
   "cadDeliver": {
     "package": "cad-deliver-mcp",
     "extras": "",
-    "version": "1.0.1",
-    "validated": "2026-11-30",
+    "version": "1.2.0",
+    "validated": "2026-12-30",
     "note": "lib/standards.json mirrors src/cad_deliver/standards.json from this pinned release."
   }
 }

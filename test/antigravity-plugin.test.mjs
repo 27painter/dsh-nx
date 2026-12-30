@@ -130,7 +130,7 @@ const healthy = preflight.buildHookPayload({
     "[dsh-nx] OK        nx         D:\\UG NX2406",
     "[dsh-nx] OK        venv-nx    D:\\cad-agents\\venv-nx\\Scripts\\python.exe",
     "[dsh-nx] OK        skill      D:\\cad-agents\\dsh-skills\\nxopen-journal  upstream 4b77d88  patches applied",
-    "[dsh-nx] OK        deliver    v1.0.1 via venv-solidworks",
+    "[dsh-nx] OK        deliver    v1.2.0 via venv-solidworks",
     "[dsh-nx] INFO      bridge     not running (started on demand with --ensure-bridge)",
   ].join("\n"),
   stdout: "",
@@ -153,7 +153,7 @@ assert.match(missingPiece.injectSteps[0].systemMessage.systemMessage, /dsh-nx se
 
 const warned = preflight.buildHookPayload({
   status: 0,
-  stderr: "[dsh-nx] WARN      deliver    missing cad-deliver-mcp==1.0.1",
+  stderr: "[dsh-nx] WARN      deliver    missing cad-deliver-mcp==1.2.0",
   stdout: "",
 });
 assert.equal(warned.injectSteps.length, 1);

@@ -36,6 +36,7 @@ jobs:
           node --check lib/capture.mjs
           node --check lib/deliver.mjs
           node --check lib/deliver-upstream.mjs
+          node --check lib/mode.mjs
           node --check lib/verify.mjs
           node --check lib/run-journal.mjs
           node --check bin/dsh-nx.mjs
@@ -43,9 +44,12 @@ jobs:
           node --check test/patches.test.mjs
           node --check test/verify.test.mjs
           node --check test/mode.test.mjs
+          node --check test/deliver.test.mjs
           node --check test/serve-handshake.mjs
           node --check test/codex-plugin.test.mjs
           node --check test/antigravity-plugin.test.mjs
+          node --check test/external-library.test.mjs
+          node --check test/delivery-gate.test.mjs
           node --check test/nx-roundtrip.mjs
 
       # The bridge runs inside NX, so it has to parse on the oldest grammar any
@@ -193,7 +197,11 @@ jobs:
           skill_dir = next((tmp / "extract").iterdir())
           subprocess.run([sys.executable, "patches/nxopen-journal/apply_patches.py", "--skill-dir", str(skill_dir)], check=True)
           subprocess.run([sys.executable, "patches/nxopen-journal/apply_patches.py", "--skill-dir", str(skill_dir), "--check"], check=True)
-          assert "3.10" in (skill_dir / "SKILL.md").read_text(encoding="utf-8")
+          skill_text = (skill_dir / "SKILL.md").read_text(encoding="utf-8")
+          assert "3.10" in skill_text
+          assert "外部来源" in skill_text
+          assert "dsh-nx verify" in skill_text
+          assert "退出码 2" in skill_text
           assert "--python-version" in (skill_dir / "scripts/check_journal.py").read_text(encoding="utf-8")
           subprocess.run([sys.executable, str(skill_dir / "scripts/check_journal.py"), "--print-python"], check=True)
           subprocess.run([sys.executable, str(skill_dir / "scripts/tests/verify_check_rules.py")], check=True)
@@ -205,6 +213,12 @@ jobs:
 
       - name: Antigravity plugin static checks
         run: node test/antigravity-plugin.test.mjs
+
+      - name: External library discipline static checks
+        run: node test/external-library.test.mjs
+
+      - name: Delivery gate discipline static checks
+        run: node test/delivery-gate.test.mjs
 
       - name: Validate the Antigravity manifest (when agy is available)
         run: |

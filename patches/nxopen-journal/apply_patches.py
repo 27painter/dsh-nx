@@ -1,10 +1,12 @@
 #!/usr/bin/env python
-"""Apply the dsh-nx release-awareness patches to EVOL233awa/nxopen-journal.
+"""Apply the dsh-nx skill patches to EVOL233awa/nxopen-journal.
 
 The upstream skill (pinned at 4b77d88 / v1.3.0) was authored for Siemens NX 12
-(CPython 3.6.1). dsh-nx supports NX 12, 2406 (3.10), and 2506/2512 (3.12), so
-four files are patched idempotently after install:
-  - SKILL.md: list the embedded interpreter per NX release and --python-version
+(CPython 3.6.1). dsh-nx applies six idempotent patches across four files after
+install:
+  - SKILL.md (nxopen-skill-md): list the embedded interpreter per NX release and --python-version
+  - SKILL.md (nxopen-external-library): prefer external libraries for standard parts
+  - SKILL.md (nxopen-delivery-gate): enforce verify/deliver gate and unknown!=pass discipline
   - scripts/check_journal.py: add --python-version, --print-python, and version-gated traps
   - agents/openai.yaml: update release scope (12 / 2406 / 2506)
   - scripts/tests/verify_check_rules.py: add version-gating selftest for 3.10
@@ -357,20 +359,69 @@ VERIFY_RULES_PATCH = {
     ],
 }
 
+EXTERNAL_LIBRARY_LINE = (
+    "10. **标准件/通用件优先用外部来源**（NX 自带重用库 `%NX_HOME%\\NXPARTS\\Reuse Library\\Reuse Examples\\Standard Parts\\`、"
+    "用户自建 `.prt` 库、第三方标准件工具）。用户只给了规格（如“M10×30 螺栓”）而本机没有现成件时，"
+    "**先问用户有没有现成件或库目录，不要从头画**。已有落盘 `.prt` 时，用 `ComponentAssembly.AddComponent` 装进装配"
+    "（见 `references/assembly.md` §A.1），不要重新建模。交付时用 `dsh-nx verify <件>.prt` 读回几何；外部库件**不得**声称"
+    "“国标身份已验证”；`verify --profile half` 若因材料不是牌号/无 `Ra` 判 FAIL，照实报，不得改口径。"
+    "注意自带库是 **Reuse Examples**（GB 仅 8 个件），覆盖不了时照实说“库里没有”。\n"
+)
+
+EXTERNAL_LIBRARY_PATCH = {
+    "id": "nxopen-external-library",
+    "title": "SKILL.md: prefer external libraries for standard parts",
+    "target": "SKILL.md",
+    "marker": "标准件/通用件优先用外部来源",
+    "edits": [
+        (
+            "9. 回放前要求用户备份当前 Part；先用最小用例（新建 Part + 方块 + 保存）验证环境，再跑正式脚本。\n",
+            "9. 回放前要求用户备份当前 Part；先用最小用例（新建 Part + 方块 + 保存）验证环境，再跑正式脚本。\n"
+            + EXTERNAL_LIBRARY_LINE,
+        ),
+    ],
+}
+
+DELIVERY_GATE_PATCH = {
+    "id": "nxopen-delivery-gate",
+    "title": "SKILL.md: enforce verify/deliver gate and unknown!=pass discipline",
+    "target": "SKILL.md",
+    "marker": "交付门禁（弃权不是通过）",
+    "edits": [
+        (
+            EXTERNAL_LIBRARY_LINE,
+            EXTERNAL_LIBRARY_LINE
+            + "11. **交付门禁（弃权不是通过）**：交付前 `.prt` 几何用 `dsh-nx verify <件>.prt [--expect-volume …]` 读回；"
+            "其他产物（STEP/PDF/DXF/DWG/STL）用 `dsh-nx deliver <目录> --require …`。"
+            "**退出码 2 = `unknown`（缺 `cad-deliver-mcp` / `ezdxf` / `PyMuPDF` / DWG 转换器）不是通过，不得当 pass 汇报**；"
+            "工具返回成功 ≠ 任务完成；`half` 的 pass 也不是全合规（审签、尺寸链闭合、公差选得对不对都不查）。"
+            "模式可按目录写入 `.dsh-nx-mode`（`normal` / `half`）。\n",
+        ),
+    ],
+}
+
 PATCHES = [
     SKILL_MD_PATCH,
     CHECK_JOURNAL_PATCH,
     OPENAI_YAML_PATCH,
     VERIFY_RULES_PATCH,
+    EXTERNAL_LIBRARY_PATCH,
+    DELIVERY_GATE_PATCH,
 ]
 
 
-def apply_one(skill_dir: Path, patch: dict, dry_run: bool = False):
+def apply_one(skill_dir: Path, patch: dict, dry_run: bool = False, text_cache=None):
     path = skill_dir / patch["target"]
     if not path.is_file():
         return "missing", f"not installed: {path}"
 
-    text = path.read_text(encoding="utf-8").replace("\r\n", "\n")
+    if text_cache is not None and path in text_cache:
+        text = text_cache[path]
+    else:
+        text = path.read_text(encoding="utf-8").replace("\r\n", "\n")
+        if text_cache is not None:
+            text_cache[path] = text
+
     if all(new in text for _, new in patch["edits"]):
         return "present", "already applied"
 
@@ -391,6 +442,8 @@ def apply_one(skill_dir: Path, patch: dict, dry_run: bool = False):
     if applied == 0:
         return "present", "already applied"
 
+    if text_cache is not None:
+        text_cache[path] = text
     if not dry_run:
         path.write_text(text, encoding="utf-8", newline="\n")
     return "applied", f"{applied} edit(s) in {path.name}"
@@ -398,8 +451,14 @@ def apply_one(skill_dir: Path, patch: dict, dry_run: bool = False):
 
 def evaluate(skill_dir: Path, dry_run: bool = False, check_only: bool = False):
     results = []
+    text_cache = {}
     for patch in PATCHES:
-        state, detail = apply_one(skill_dir, patch, dry_run=dry_run or check_only)
+        state, detail = apply_one(
+            skill_dir,
+            patch,
+            dry_run=dry_run or check_only,
+            text_cache=text_cache,
+        )
         results.append(
             {
                 "id": patch["id"],

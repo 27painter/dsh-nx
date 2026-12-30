@@ -177,11 +177,12 @@ and 2512 execute the same code with the shims inert, and NX 12 runs it too.
 | `install.ps1` + `patches/nxopen-journal/` | — | venv, the pinned skill, idempotent release-awareness patches, the junctions, `NX_HOME` |
 | `.codex-plugin/` + `.antigravity-plugin/` + `scripts/` | — | Codex & Antigravity plugin manifests, `mcp_config.json`/`.mcp.json`, SessionStart preflight hooks, `assets/` icons |
 | `lib/verify_journal.py` + `lib/verify.mjs` | 205 + 227 | opens a `.prt` inside NX and reports bodies, faces, volume, mass and bounding box; `verify` compares them with `--expect-*` |
-| `lib/deliver.mjs` + `lib/deliver-upstream.mjs` | — | thin shell delegating STEP/PDF/DXF/DWG/model/review checks to pinned `cad-deliver-mcp==1.0.1`, plus NX STL extension checks (`stl.*`) |
-| `lib/standards.json` | — | the **part-attribute** half-delivery value table `verify --profile half` judges against (mirrors `cad-deliver-mcp==1.0.1` `src/cad_deliver/standards.json`, pinned in `lib/upstream.json`) |
+| `lib/deliver.mjs` + `lib/deliver-upstream.mjs` | — | thin shell delegating STEP/PDF/DXF/DWG/model/review checks to pinned `cad-deliver-mcp==1.2.0`, plus NX STL extension checks (`stl.*`) |
+| `lib/standards.json` | — | the **part-attribute** half-delivery value table `verify --profile half` judges against (mirrors `cad-deliver-mcp==1.2.0` `src/cad_deliver/standards.json`, pinned in `lib/upstream.json`) |
+| `lib/mode.mjs` | — | resolves directory-level `.dsh-nx-mode`, global `~/.dsh/nx.json`, and `--profile` precedence with `profile_source` provenance |
 | `examples/` | 4 journals | a volume check, a smoke test, a part, and a GB A3 drawing of that part |
 
-Original code in `bin/`, `lib/` and `install.ps1`: 2174 lines.
+Original code in `bin/`, `lib/`, and `install.ps1`: 14 source files (excluding the `nxsrc/` port and `test/`).
 
 ## Three ways to drive NX
 
@@ -279,6 +280,23 @@ JSON carries `killed` and `kill_ok`.
 **The log is appended, and only this run's bytes are judged**, so a failed attempt stays on disk
 without deciding the next run.
 
+## Working with external standard-part libraries
+
+`dsh-nx` does **not** drive closed-source third-party standard-part plugins (they typically require a GUI, sign-in, coupling to a specific NX release, and cannot be bundled in an MIT repository). Prefer external sources on disk for standard and common parts; the agent handles custom parts, assembly, and verification:
+
+| Stage | Who handles it |
+|---|---|
+| Standard / common parts (bolts, nuts, washers, pins, profiles, etc.) | External sources providing `.prt` files on disk (NX Reuse Library, user-maintained `.prt` library, or third-party standard-part tools) |
+| Custom parts | Agent models them with `dsh-nx` (journal or the 16 MCP tools) |
+| Assembly | Agent inserts on-disk `.prt` files via journal `ComponentAssembly.AddComponent` (`references/assembly.md` §A.1) |
+| Hand-off | `dsh-nx verify <part>.prt` for geometry + `dsh-nx deliver <dir>` for exported artifacts |
+
+**Usage rule**: prefer external sources for standard parts. When only a specification is given (such as "M10×30 bolt") and no local `.prt` exists, **ask the user first whether a ready-made part or library folder exists instead of modelling from scratch**. This rule is patched into `SKILL.md` by `patches/nxopen-journal/apply_patches.py` (`nxopen-external-library`).
+
+**Bundled NX Reuse Library inventory (measured on NX 2406)**: `%NX_HOME%\NXPARTS\Reuse Library\Reuse Examples\Standard Parts\` holds GB (8), DIN (9), JIS (15), ANSI Inch (8), ANSI Metric (4), and UNI (5). GB contains 8 `.prt` files across Bolt / Nut / Pin / Profile / Washer (each paired with `.krx` and `.bmp`). Note the folder name **`Reuse Examples`** — it is a sample library shipped with NX, not a comprehensive catalog (no bearings or keys). When a part is missing, say so plainly and fall back to a user library or external tool.
+
+**Delivery boundary**: `dsh-nx verify <part>.prt` measures geometry (bodies, faces, edges, volume, mass, bounding box) directly in NX, but **must not claim GB/standard identity is verified**. Under `verify --profile half`, built-in attributes such as `NX_Material=Steel` are ignored for grade matching (`lib/verify.mjs`) and missing `Ra` fails — report that honestly as a convention difference rather than a plugin fault (add grade/`Ra` attributes on a copy and rerun, or accept the FAIL). See [`docs/delivery.md`](docs/delivery.md) for details.
+
 ## Delivery check
 
 `run-journal` answers "did the journal finish". Two commands answer the next question.
@@ -306,7 +324,7 @@ with the measurements, the expectations and the problems.
 
 **`deliver` — check what else landed.** No NX needed: delegates STEP, PDF (PyMuPDF), DXF (`ezdxf`),
 DWG, model presence, review reports, and GB rule profiles (`LEGACY_COMPAT` / `GB_T_TIER1` / `GEOMETRY_ONLY`)
-to pinned `cad-deliver-mcp==1.0.1` (searching `NX_DELIVER_PYTHON` → `venv-solidworks` → `venv-nx` → `python`),
+to pinned `cad-deliver-mcp==1.2.0` (searching `NX_DELIVER_PYTHON` → `venv-solidworks` → `venv-nx` → `python`),
 and merges NX's own STL checks (`stl.parsed`, `stl.triangles`, `stl.bbox`). When `cad-deliver-mcp` is not
 installed, `deliver` refuses to degrade silently — it writes `delivery.json` with `verdict: "unknown"`
 (`cad_deliver.imported`) and exits `2`. See [`docs/delivery.md`](docs/delivery.md) for the full check list,
@@ -328,11 +346,13 @@ stl     sw_test.stl  67284 B
 model   sw_test.prt  204099 B
   warn model.unchecked       geometry not verified: reading a native part needs the application
 profile: normal
-verdict: pass  (0 failure(s), 1 warning(s), 0 not checked)  -> D:\nx-work\delivery.json
+verdict: pass  (0 failure(s), 1 warning(s), 0 blocked)  -> D:\nx-work\delivery.json
 ```
 
 Exit codes: `0` (`pass`), `1` (`fail`), `2` (`unknown` — missing `cad-deliver-mcp`, missing reader such as
-`ezdxf`/`PyMuPDF`, or missing DWG converter; **never** reported as `pass`), `3` (usage or missing-target error).
+`ezdxf`/`PyMuPDF`, or missing DWG converter; **never** reported as `pass`), `3` (usage/path error, including
+invalid or conflicting `.dsh-nx-mode`; no `delivery.json` written). `verify` and `mode` exit `2` on invalid
+`--profile` or `.dsh-nx-mode`.
 
 **Two profiles (part `half` vs drawing `half`).** `normal` (default) checks file structure and geometry.
 The **`half`** profile checks different artifacts depending on the command:
@@ -344,12 +364,16 @@ The **`half`** profile checks different artifacts depending on the command:
   `standards.json` (and prints a reminder that `.prt` attributes/expressions require `dsh-nx verify --profile half`).
 
 ```powershell
-dsh-nx mode half      # set once; both verify (part-level half) and deliver (drawing-level half) inherit it
-dsh-nx mode           # what is set now
+# Recommended: bind delivery mode to the output directory (does not affect other jobs)
+Set-Content -Path "<output-dir>\.dsh-nx-mode" -Value half
+
+dsh-nx mode half      # set global default (~/.dsh/nx.json, records profileSetAt)
+dsh-nx mode           # show active value, source, and timestamp
 ```
 
-The choice is made once per job, not per part. `verify.json` / `delivery.json` records `profile` and what is
-still unchecked: **neither a part-level nor a drawing-level half-delivery pass is full compliance**.
+Precedence: `--profile` > `<dir>/.dsh-nx-mode` (single line `normal` or `half`; invalid values fail loudly) > `~/.dsh/nx.json` > `normal`. No-arg `dsh-nx mode` inspects `.dsh-nx-mode` in the current working directory only (run it inside the output directory to see a directory binding) and prints one of three formats: `half (source: dir, <path>)`, `half (source: config, set <UTC ISO>)`, or `normal (source: default)`.
+
+The choice is made once per job, not per part. `verify.json` / `delivery.json` records `profile`, `profile_source` (`"flag"` / `"dir"` / `"config"` / `"default"`), and what is still unchecked: **neither a part-level nor a drawing-level half-delivery pass is full compliance**. The patched skill enforces this gate (`nxopen-delivery-gate`: exit `2` = `unknown`, never report as `pass`).
 
 What it does not check: whether a tolerance is the *right* one (only that it comes from the table),
 material suitability, 审签, and dimension-chain closure.
@@ -395,11 +419,11 @@ unsigned DLL needs an NX Open .NET author licence. Five modules — `bridge_jour
 **The skill — [`EVOL233awa/nxopen-journal`](https://github.com/EVOL233awa/nxopen-journal) at
 `4b77d88` (v1.3.0), MIT.** A different author, not this account. Fetched at install time as a zip and
 junctioned in; not vendored, so you get their code and they keep the copyright. Because upstream
-targets NX 12 only, `install.ps1` applies four idempotent patches from
+targets NX 12 only, `install.ps1` applies six idempotent patches from
 [`patches/nxopen-journal/apply_patches.py`](patches/nxopen-journal/apply_patches.py) right after
-extraction (`SKILL.md` lists 3.6.1 / 3.10 / 3.12 per release, `scripts/check_journal.py` accepts
-`--python-version` and `--print-python`, `agents/openai.yaml` covers 12 / 2406 / 2506, and
-`verify_check_rules.py` tests 3.10 gating). `dsh-nx doctor` verifies patch status and reports drift.
+extraction (`SKILL.md` lists 3.6.1 / 3.10 / 3.12 per release plus external-library and delivery-gate
+rules, `scripts/check_journal.py` accepts `--python-version` and `--print-python`,
+`agents/openai.yaml` covers 12 / 2406 / 2506, and `verify_check_rules.py` tests 3.10 gating). `dsh-nx doctor` verifies patch status and reports drift.
 
 **Everything else** — the executor, the probe, the installer, the MCP row, the examples — is written
 here. [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) has the same split with commit hashes and
@@ -451,15 +475,14 @@ each interpreter.
 
 ## Versions
 
-### 1.6.2
+### 1.7.0
 
-Adds DeepSeek Harness 0.4.0-rc.1 compatibility: widens `engines.dsh` and
-`peerDependencies["@deepseek-ai/dsh-mcp-client"]` to `>=0.2.0-rc.1 <0.5.0-0`, updates
-`devDependencies["@deepseek-ai/dsh-mcp-client"]` to `^0.4.0-rc.1`, and keeps `MIN_HOST` at
-`0.3.0-rc.1` so both 0.3 and 0.4 hosts resolve their own bundled copy. No runtime code changes.
+Bumps pinned `cad-deliver-mcp` to `1.2.0` and adds `SECURITY.md` and `.gitattributes`; adds skill patches for external-library priority (`nxopen-external-library`) and the delivery gate (`nxopen-delivery-gate`) with static assertions; adds directory-level `.dsh-nx-mode`, `profile_source` provenance, and updated `dsh-nx mode` output format; unifies exit codes for invalid/conflicting mode config and usage errors (`3` in `deliver`, `2` in `verify`/`mode`).
 
 <details>
 <summary>Earlier releases</summary>
+
+- **1.6.2** — Adds DeepSeek Harness 0.4.0-rc.1 compatibility: widens `engines.dsh` and `peerDependencies["@deepseek-ai/dsh-mcp-client"]` to `>=0.2.0-rc.1 <0.5.0-0`, updates `devDependencies["@deepseek-ai/dsh-mcp-client"]` to `^0.4.0-rc.1`, and keeps `MIN_HOST` at `0.3.0-rc.1` so both 0.3 and 0.4 hosts resolve their own bundled copy. No runtime code changes.
 
 - **1.6.1** — Added DeepSeek Harness 0.3 compatibility: widened `peerDependencies["@deepseek-ai/dsh-mcp-client"]` to `>=0.2.0-rc.1 <0.4.0-0` with a matching `engines.dsh` range, and rewrote `lib/mcp-client.mjs` to resolve the running host's copy (`DSH_INSTALL_DIR`, including inside `app.asar` in packaged desktop builds) instead of a bare import, removing the need for the `node_modules` junction workaround.
 - **1.6.0** — Added Codex and Antigravity plugin shells (`.codex-plugin/`, `.antigravity-plugin/`, `.mcp.json`, `mcp_config.json`, `SessionStart` preflight hooks, and package icons), `dsh-nx serve --ensure-bridge` for on-demand batch NX bridge startup, and `doctor --plugin [--host ...] [--soft]`.

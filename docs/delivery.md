@@ -2,7 +2,7 @@
 
 `dsh-nx` 的交付检查拆成两条互补命令：
 
-- **`dsh-nx deliver`**（薄壳委托上游 + NX STL 扩展，不启动 NX）：对落盘文件委托给钉死版本的 PyPI 包 [`cad-deliver-mcp`](https://github.com/27painter/cad-deliver-mcp)（见 [`lib/upstream.json`](../lib/upstream.json)，当前 pin `1.0.1`）执行 STEP / PDF（PyMuPDF）/ DXF（`ezdxf`）/ DWG / 原生模型存在性 / review 报告与 GB 规则检查，并将 NX 独有的 STL 几何检查（`stl.parsed`、`stl.triangles`、`stl.bbox`）合并进同一份 `delivery.json`。
+- **`dsh-nx deliver`**（薄壳委托上游 + NX STL 扩展，不启动 NX）：对落盘文件委托给钉死版本的 PyPI 包 [`cad-deliver-mcp`](https://github.com/27painter/cad-deliver-mcp)（见 [`lib/upstream.json`](../lib/upstream.json)，当前 pin `1.2.0`）执行 STEP / PDF（PyMuPDF）/ DXF（`ezdxf`）/ DWG / 原生模型存在性 / review 报告与 GB 规则检查，并将 NX 独有的 STL 几何检查（`stl.parsed`、`stl.triangles`、`stl.bbox`）合并进同一份 `delivery.json`。
 - **`dsh-nx verify`**（在批处理 NX 内通过 NXOpen 运行）：打开二进制 `.prt`，实测体数、面数、边数、体积、质量与包围盒，并在 `verify --profile half` 时核对零件属性与命名表达式。
 
 ## 上游依赖与解释器解析顺序
@@ -11,10 +11,10 @@
 
 1. **`NX_DELIVER_PYTHON`**：若已设置，**仅使用该路径**（失败时不回退到其他环境，便于 CI 与故障定位）。
 2. **`<BaseDir>\venv-solidworks\Scripts\python.exe`**（已装 `dsh-sw-cad` 的机器可直接复用）。
-3. **`<BaseDir>\venv-nx\Scripts\python.exe`**（`install.ps1` 会检查/安装 `cad-deliver-mcp==1.0.1`）。
+3. **`<BaseDir>\venv-nx\Scripts\python.exe`**（`install.ps1` 会检查/安装 `cad-deliver-mcp==1.2.0`）。
 4. **`python`**（系统 PATH 上的 Python）。
 
-**缺包行为（绝不静默降级）**：如果上述环境中都找不到 `cad-deliver-mcp`（或 `NX_DELIVER_PYTHON` 不可用），`dsh-nx deliver` 仍会写出 `delivery.json`，标注 `verdict: "unknown"`、`counts.blocked: 1`、`blocked[0].id: "cad_deliver.imported"`、`upstream.available: false`，提示安装 `pip install cad-deliver-mcp==1.0.1` 并以 **exit `2`** 退出，绝不会悄悄回退成自写弱检查或报 `pass`。
+**缺包行为（绝不静默降级）**：如果上述环境中都找不到 `cad-deliver-mcp`（或 `NX_DELIVER_PYTHON` 不可用），`dsh-nx deliver` 仍会写出 `delivery.json`，标注 `verdict: "unknown"`、`counts.blocked: 1`、`blocked[0].id: "cad_deliver.imported"`、`upstream.available: false`，提示安装 `pip install cad-deliver-mcp==1.2.0` 并以 **exit `2`** 退出，绝不会悄悄回退成自写弱检查或报 `pass`。
 
 ## 退出码与三态判定（`deliver`）
 
@@ -23,7 +23,7 @@
 | `0` | `pass` | 全部检查通过，没有 failure，也没有 blocked |
 | `1` | `fail` | 存在 `severity: "error"` 的检查/规则失败、`--require` 类型缺席、或目标里没有任何可识别文件 |
 | `2` | `unknown` | 没有 failure，但缺少 `cad-deliver-mcp` / `ezdxf` / `PyMuPDF` / DWG 转换器，或关键规则未适用而**无法判定**。**`unknown` 绝不是 `pass`** |
-| `3` | — | 参数/用法错误（如未知选项、无效 `--profile`）或目标路径不存在 |
+| `3` | — | 参数/用法错误（如未知选项、无效 `--profile`、非法或冲突的 `.dsh-nx-mode`）或目标路径不存在（不写 `delivery.json`） |
 
 ## 检查来源与清单
 
@@ -38,7 +38,7 @@
 | `required.<kind>` | `--require` 声明的类型在合并后的交付中存在（`part` 同时兼容上游的 `.prt` `model`） | 错误 |
 | `delivery.empty` | 合并上游结果与 STL 后仍没有任何可识别文件 | 错误 |
 
-### 委托给 `cad-deliver-mcp==1.0.1` 的检查
+### 委托给 `cad-deliver-mcp==1.2.0` 的检查
 
 | 文件类型 | 主要检查项 | 缺解析器时 |
 |---|---|---|
@@ -49,9 +49,25 @@
 | 原生模型（`.prt`/`.sldprt` 等） | `model.header`（SolidWorks）、`model.unchecked`（提醒原生零件几何需走 `dsh-nx verify`） | — |
 | 评审报告（`*_review_report.json`） | `review.status`、`review.issues`、`review.checks`、`review.previews`、`review.outputs`、`review.previews_on_disk`、`review.manual`、`review.score` | — |
 
+### `1.2.0` 新增与修正行为
+
+相对 `1.0.1`，`cad-deliver-mcp==1.2.0` 在 `deliver`（尤其是图纸文字层 `--profile half`）中带来四项变化：
+
+- **材料按字段抽取**：`材料：Q345` 与无关的 `数量 20 件` 并存时必报 `standards.material_table`；没有材料字段时，`比例 1:45` 等正文数字不再误命中牌号。
+- **可选声明**：`standards.heat_treatment`、`standards.surface_treatment`、`standards.general_tolerance` 缺席时告警不罚；一旦出现则必须在标准表内。
+- **带直径前缀的单公差配合**：配合表支持 `φ40H7` 这类单公差写法。
+- **两档都写 `not_checked`**：`normal` 与 `half` 两档的 `delivery.json` 均写入 `not_checked` 字段，不再留空。
+
+## 外部库件（标准件 / 重用库 `.prt`）的检查边界
+
+- 外部来源的 `.prt`（包括 `%NX_HOME%\NXPARTS\Reuse Library\Reuse Examples\Standard Parts\` 示例库、用户自建 `.prt` 库或第三方标准件工具生成的零件）在 `dsh-nx deliver` 中一律标 `model.unchecked`（与普通 `.prt` 相同）。
+- 几何核验必须走 **`dsh-nx verify <件>.prt`**：它会在批处理 NX 内读回体数、面数、边数、体积、质量与包围盒，这部分是**实测**。
+- **`verify --profile half` 不会因“是标准件”而放行**：`lib/verify.mjs` 做牌号匹配时刻意忽略 `NX_` 前缀属性，`NX_Material=Steel` 属于 NX 内置材料类别，**不算 `lib/standards.json` 里的牌号**，且外部库件通常没有 `Ra` 属性，因此会判 FAIL。这是属性口径不同，不是插件故障——请照实汇报，或在副本部件中补齐牌号与 `Ra` 后重跑。
+- **不查项**：国标身份（例如“是不是 GB/T 5780 的 M5×16”）与选型是否正确都不由 `verify` / `deliver` 核验。装配（`ComponentAssembly.AddComponent`）分工与自带库清单见 [`README.zh.md#和外部库怎么配合`](../README.zh.md#和外部库怎么配合)。
+
 ## 与 `cad-deliver-mcp` / `dsh-sw-cad` 能力对照
 
-| 检查能力 | `dsh-nx`（C 批委托后） | `cad-deliver-mcp==1.0.1`（`dsh-sw-cad`） |
+| 检查能力 | `dsh-nx`（C 批委托后） | `cad-deliver-mcp==1.2.0`（`dsh-sw-cad`） |
 |---|---|---|
 | STEP / PDF（PyMuPDF）/ DXF（8+ 项）/ DWG / review 报告 / GB 规则 | ✅（`deliver` 委托上游） | ✅ |
 | **STL 三角形与包围盒** | ✅（`deliver` NX 扩展） | ❌ |
@@ -60,7 +76,12 @@
 
 ## 零件 `half` 与图纸 `half` 模式（取值表出处与口径统一）
 
-- **取值表出处**：[`lib/standards.json`](../lib/standards.json) 镜像自 PyPI 上游 [`cad-deliver-mcp`](https://github.com/27painter/cad-deliver-mcp) 固定版本 **`1.0.1`** 包内的 `src/cad_deliver/standards.json`（版本钉死在 [`lib/upstream.json`](../lib/upstream.json) 的 `cadDeliver` 字段），不再指向早期在 `dsh-sw-cad` 中已移除的本地标准表路径。
+- **取值表出处**：[`lib/standards.json`](../lib/standards.json) 镜像自 PyPI 上游 [`cad-deliver-mcp`](https://github.com/27painter/cad-deliver-mcp) 固定版本 **`1.2.0`** 包内的 `src/cad_deliver/standards.json`（版本钉死在 [`lib/upstream.json`](../lib/upstream.json) 的 `cadDeliver` 字段）。取值表内容与 `1.2.0` 包内文件一致，升钉仅更新 `_comment` 与 `_source` 元数据，未改动任何判定键值。
+- **目录级模式绑定与来源追溯（`.dsh-nx-mode`）**：
+  - 优先级：`--profile` 参数 > `<目标目录>/.dsh-nx-mode`（`verify` 取 `.prt` 所在目录；`deliver` 取目标目录）> `~/.dsh/nx.json` > `normal`。
+  - `.dsh-nx-mode` 为单行文本，仅接受 `normal` 或 `half`；非法值或多目标目录冲突会直接报错（`deliver` 退出 `3`、`verify` 与 `mode` 退出 `2`，与参数/用法错误同口径，不写报告也不启动 NX），不猜测不回退。
+  - `dsh-nx mode` 无参仅检查**当前工作目录**的 `.dsh-nx-mode`（不向上查找父目录），输出三种格式之一：`half (source: dir, <路径>)`、`half (source: config, set <UTC ISO>)` 或 `normal (source: default)`；`dsh-nx mode half` 会同时写入 `profileSetAt`。
+  - `verify.json` 与 `delivery.json`（含 `--json` stdout）都会记录 `"profile_source"`（`"flag"` / `"dir"` / `"config"` / `"default"`）。
 - **两条命令的 `half` 检查对象不同（各有明确边界）**：
   - **`dsh-nx verify --profile half`（零件半交付检查）**：在批处理 NX 内通过 NXOpen 读取 **`.prt` 零件上的部件属性与命名表达式**（材料、配合代号、`Ra` 粗糙度，以及 `NX_MaterialMissingAssignments`），对照本地 `lib/standards.json` 核验。
   - **`dsh-nx deliver --profile half` 与 `dsh-sw-cad deliver --profile half`（图纸半交付检查）**：委托上游 `cad-deliver-mcp` 读取 **DXF/DWG 图纸文字层**中的材料、配合代号与 `Ra` 粗糙度（`standards.material` / `standards.material_table` / `standards.fit` / `standards.roughness`）。
@@ -73,6 +94,7 @@
 {
   "generated": "2026-11-30T12:00:00.000Z",
   "profile": "normal",
+  "profile_source": "default",
   "targets": [
     "D:\\nx-work\\part-001"
   ],
@@ -91,8 +113,8 @@
   "upstream": {
     "available": true,
     "package": "cad-deliver-mcp",
-    "pinned": "1.0.1",
-    "version": "1.0.1",
+    "pinned": "1.2.0",
+    "version": "1.2.0",
     "python": "D:\\cad-agents\\venv-solidworks\\Scripts\\python.exe",
     "source": "venv-solidworks",
     "rule_profile": "LEGACY_COMPAT",
