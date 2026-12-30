@@ -21,13 +21,13 @@ function run(args, expectedStatus = 0) {
 }
 
 console.log("NX test workspace:", dir);
-const build = run(["run-journal", "examples/quickcheck.py", "-w", dir, "--expect", "QUICKCHECK_OK"]);
+const build = run(["run-journal", "examples/quickcheck.py", "-w", dir, "--expect", "QUICKCHECK_OK", "--quiet"]);
 assert.equal(build.verdict, "ok");
 assert.ok(fs.statSync(part).size > 0);
 console.log("Created cube with", build.nx_root);
 
 // A fresh NX process must measure the saved part, not the in-memory body.
-const check = run(["verify", part, "--expect-bodies", "1", "--expect-volume", "125000",
+const check = run(["verify", part, "--profile", "normal", "--expect-bodies", "1", "--expect-volume", "125000",
   "--expect-bbox", "50x50x50", "--tol", "0.01"]);
 assert.equal(check.verdict, "pass");
 assert.equal(check.measured.bodies, 1);
@@ -37,7 +37,7 @@ console.log("Reopened cube:", check.measured.volume, "mm^3", check.measured.bbox
 // A license or launch failure must not satisfy this negative control.
 const journal = path.join(dir, "intentional_failure.py");
 fs.writeFileSync(journal, 'import sys\nprint("NX_PYTHON=" + sys.version.split()[0])\nraise RuntimeError("NX_ROUNDTRIP_EXCEPTION")\n');
-const failure = run(["run-journal", journal, "-w", dir], 1);
+const failure = run(["run-journal", journal, "-w", dir, "--quiet"], 1);
 assert.equal(failure.verdict, "fail");
 assert.equal(failure.timed_out, false);
 assert.match(failure.reasons.join(" "), /uncaught exception|traceback/i);

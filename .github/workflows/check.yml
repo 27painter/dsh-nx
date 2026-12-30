@@ -46,6 +46,7 @@ jobs:
           node --check test/serve-handshake.mjs
           node --check test/codex-plugin.test.mjs
           node --check test/antigravity-plugin.test.mjs
+          node --check test/nx-roundtrip.mjs
 
       # The bridge runs inside NX, so it has to parse on the oldest grammar any
       # supported release ships: NX 12 embeds CPython 3.6.1. The 3.10 and 3.12

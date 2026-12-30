@@ -129,10 +129,10 @@ dsh-nx doctor
 
 | | 状态 |
 |---|---|
-| NX 2306（2306.1700，CPython 3.10.9） | 仅验证批处理。设置 `NX_HOME` 后运行 `node test/nx-roundtrip.mjs`，成功创建并重新打开边长 50 mm 的立方体（1 个实体，125000 mm³），并识别出 Journal 未捕获的异常。未测试 MCP 工具。 |
 | NX 2406（2406.1700，CPython 3.10） | **基准版本。** 16 个工具、技能、`run-journal`，以及四个示例全部端到端跑过 |
 | NX 2506 / 2512（CPython 3.12） | **已在 NX 2512.1700（CPython 3.12.11）验证**：`examples/a_model.py` 端到端跑通（`bodies=1`、`VOLUME=76223.097 mm³`、`MODEL_DONE`，见 [#1](https://github.com/27painter/dsh-nx/issues/1)）；探测将 3.12 标为 `verified` |
 | NX 12（12.0.0.27，CPython 3.6.1） | 16 个工具、技能、`run-journal` 在真实零件上跑过；示例没有在这里重跑 |
+| NX 2306（2306.1700，CPython 3.10.9） | 仅验证批处理。设置 `NX_HOME` 后运行 `node test/nx-roundtrip.mjs`，成功创建并重新打开边长 50 mm 的立方体（1 个实体，125000 mm³），并识别出 Journal 未捕获的异常。未测试 MCP 工具。 |
 | 16 个 MCP 工具 | 只覆盖建模与导出——**不含 Drafting**：没有视图投影、没有尺寸、没有标题栏、没有 GB 图框、没有 PDF |
 | 驱动你已经打开的那个 NX 窗口 | **做不到**，这是 NXOpen 的进程模型决定的 |
 | npm 上的包 | 已发布——`npm install -g dsh-nx` 给的是 CLI 和安装器；NX sidecar 仍要在第一次运行时本地构建 |
