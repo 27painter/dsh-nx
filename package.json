@@ -1,6 +1,6 @@
 {
   "name": "dsh-nx",
-  "version": "1.7.0",
+  "version": "1.7.1",
   "description": "Siemens NX (12, 2406, 2506, 2512) for dsh, Codex, and Antigravity: installs a patched NXOpen journal skill, runs 16 MCP tools, and verifies .prt geometry.",
   "license": "MIT",
   "type": "module",

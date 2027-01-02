@@ -177,8 +177,8 @@ and 2512 execute the same code with the shims inert, and NX 12 runs it too.
 | `install.ps1` + `patches/nxopen-journal/` | — | venv, the pinned skill, idempotent release-awareness patches, the junctions, `NX_HOME` |
 | `.codex-plugin/` + `.antigravity-plugin/` + `scripts/` | — | Codex & Antigravity plugin manifests, `mcp_config.json`/`.mcp.json`, SessionStart preflight hooks, `assets/` icons |
 | `lib/verify_journal.py` + `lib/verify.mjs` | 205 + 227 | opens a `.prt` inside NX and reports bodies, faces, volume, mass and bounding box; `verify` compares them with `--expect-*` |
-| `lib/deliver.mjs` + `lib/deliver-upstream.mjs` | — | thin shell delegating STEP/PDF/DXF/DWG/model/review checks to pinned `cad-deliver-mcp==1.2.0`, plus NX STL extension checks (`stl.*`) |
-| `lib/standards.json` | — | the **part-attribute** half-delivery value table `verify --profile half` judges against (mirrors `cad-deliver-mcp==1.2.0` `src/cad_deliver/standards.json`, pinned in `lib/upstream.json`) |
+| `lib/deliver.mjs` + `lib/deliver-upstream.mjs` | — | thin shell delegating STEP/PDF/DXF/DWG/model/review checks to pinned `cad-deliver-mcp==1.7.1`, plus NX STL extension checks (`stl.*`) |
+| `lib/standards.json` | — | the **part-attribute** half-delivery value table `verify --profile half` judges against (mirrors `cad-deliver-mcp==1.7.1` `src/cad_deliver/standards.json`, pinned in `lib/upstream.json`) |
 | `lib/mode.mjs` | — | resolves directory-level `.dsh-nx-mode`, global `~/.dsh/nx.json`, and `--profile` precedence with `profile_source` provenance |
 | `examples/` | 4 journals | a volume check, a smoke test, a part, and a GB A3 drawing of that part |
 
@@ -324,7 +324,7 @@ with the measurements, the expectations and the problems.
 
 **`deliver` — check what else landed.** No NX needed: delegates STEP, PDF (PyMuPDF), DXF (`ezdxf`),
 DWG, model presence, review reports, and GB rule profiles (`LEGACY_COMPAT` / `GB_T_TIER1` / `GEOMETRY_ONLY`)
-to pinned `cad-deliver-mcp==1.2.0` (searching `NX_DELIVER_PYTHON` → `venv-solidworks` → `venv-nx` → `python`),
+to pinned `cad-deliver-mcp==1.7.1` (searching `NX_DELIVER_PYTHON` → `venv-solidworks` → `venv-nx` → `python`),
 and merges NX's own STL checks (`stl.parsed`, `stl.triangles`, `stl.bbox`). When `cad-deliver-mcp` is not
 installed, `deliver` refuses to degrade silently — it writes `delivery.json` with `verdict: "unknown"`
 (`cad_deliver.imported`) and exits `2`. See [`docs/delivery.md`](docs/delivery.md) for the full check list,
@@ -474,6 +474,10 @@ import and build their dataclasses; the probe reports the right support level fo
 each interpreter.
 
 ## Versions
+
+### 1.7.1
+
+Bumps the pinned `cad-deliver-mcp` from `1.2.0` to `1.7.1` (the next release published on PyPI after `1.2.0`): updated `lib/upstream.json` (`validated: "2027-01-02"`), the `lib/deliver-upstream.mjs` fallback, `lib/standards.json` metadata, `docs/delivery.md`, `docs/upstream-install.md`, both READMEs, and the version assertions in `test/deliver.test.mjs`, `test/antigravity-plugin.test.mjs`, and `test/install-probe.ps1`. The delegation contract (`--profile` / `--out` / `--quiet` and the `verdict` / `checks` / `rules` / `not_checked` fields) is unchanged; `lib/standards.json` keys are untouched (upstream file unchanged since `1.2.0`).
 
 ### 1.7.0
 

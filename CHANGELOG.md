@@ -2,6 +2,13 @@
 
 All notable changes to `dsh-nx` are documented in this file.
 
+## [1.7.1] - 2027-01-02
+
+### Changed
+- **Pin `cad-deliver-mcp` `1.2.0` → `1.7.1`**: `1.7.1` is the next release published on PyPI after `1.2.0` (`1.3.0`–`1.7.0` never reached PyPI). Updated `lib/upstream.json` (`validated: "2027-01-02"`), the `lib/deliver-upstream.mjs` fallback version, `lib/standards.json` `_comment`/`_source` metadata (table entries untouched — upstream `src/cad_deliver/standards.json` is unchanged since `1.2.0`), `docs/delivery.md`, `docs/upstream-install.md`, `README.md`, `README.zh.md`, `test/deliver.test.mjs`, `test/antigravity-plugin.test.mjs`, and `test/install-probe.ps1`.
+- **Delegation contract unchanged**: `dsh-nx deliver` still calls `cad_deliver.cli <targets> --profile <p> --out <file> --quiet` and reads `verdict` / `files[].checks` / `rules` / `not_checked` / `rule_profile` / `delivery_mode`; `test/deliver.test.mjs` passes against `cad-deliver-mcp==1.7.1`. New upstream capabilities (structured `fix_plan`, `--apply-fixes`, `confidence`, multi-format reports, waivers, baselines, external rules, attestations) are documented in `docs/delivery.md` but not yet surfaced by `dsh-nx`.
+- **Package version** `1.7.0` → `1.7.1` in `package.json`, `package-lock.json`, `.codex-plugin/plugin.json`, and `.antigravity-plugin/plugin.json`.
+
 ## [1.7.0] - 2026-12-30
 
 ### Changed

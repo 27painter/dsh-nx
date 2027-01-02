@@ -378,9 +378,9 @@ try {
   assert.match(dirRun.stdout, /^not checked:/m, "non-quiet half deliver must list not_checked items");
   fs.rmSync(cfgPath, { force: true });
 
-  // 12. cad-deliver-mcp 1.2.0 pin alignment, field-based material extraction, optional declarations, and not_checked.
-  assert.equal(goodRun.report.upstream.pinned, "1.2.0");
-  assert.equal(goodRun.report.upstream.version, "1.2.0");
+  // 12. cad-deliver-mcp 1.7.1 pin alignment, field-based material extraction, optional declarations, and not_checked.
+  assert.equal(goodRun.report.upstream.pinned, "1.7.1");
+  assert.equal(goodRun.report.upstream.version, "1.7.1");
   assert.ok(
     Array.isArray(goodRun.report.not_checked) && goodRun.report.not_checked.length > 0,
     `normal mode must populate not_checked, got ${JSON.stringify(goodRun.report.not_checked)}`,
@@ -412,7 +412,7 @@ try {
     "GB/T 1804-m",
   ]);
   const optOkRun = deliver(optOkDir, ["--profile", "half"]);
-  assert.equal(optOkRun.code, 0, `valid 1.2.0 optional declarations must pass:\n${optOkRun.stdout}${optOkRun.stderr}`);
+  assert.equal(optOkRun.code, 0, `valid 1.7.1 optional declarations must pass:\n${optOkRun.stdout}${optOkRun.stderr}`);
 
   console.log("deliver: 12 test groups behave as intended");
 } finally {

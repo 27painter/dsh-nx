@@ -165,8 +165,8 @@ dsh-nx doctor
 | `install.ps1` + `patches/nxopen-journal/` | — | venv、pinned 技能、幂等版本适配补丁、junction、`NX_HOME` |
 | `.codex-plugin/` + `.antigravity-plugin/` + `scripts/` | — | Codex 与 Antigravity 插件清单、`mcp_config.json`/`.mcp.json`、SessionStart 预检钩子与 `assets/` 图标 |
 | `lib/verify_journal.py` + `lib/verify.mjs` | 205 + 227 | 在 NX 里打开 `.prt`，报体数、面数、体积、质量、包围盒；`verify` 拿它和 `--expect-*` 比 |
-| `lib/deliver.mjs` + `lib/deliver-upstream.mjs` | — | 薄壳委托钉死版本的 `cad-deliver-mcp==1.2.0` 检查 STEP/PDF/DXF/DWG/模型存在性/review 报告，并合并 NX 独有的 STL 几何检查（`stl.*`） |
-| `lib/standards.json` | — | **零件属性**半交付取值表，供 `verify --profile half` 核对（镜像自 PyPI `cad-deliver-mcp==1.2.0` 的 `src/cad_deliver/standards.json`，版本钉死在 `lib/upstream.json`） |
+| `lib/deliver.mjs` + `lib/deliver-upstream.mjs` | — | 薄壳委托钉死版本的 `cad-deliver-mcp==1.7.1` 检查 STEP/PDF/DXF/DWG/模型存在性/review 报告，并合并 NX 独有的 STL 几何检查（`stl.*`） |
+| `lib/standards.json` | — | **零件属性**半交付取值表，供 `verify --profile half` 核对（镜像自 PyPI `cad-deliver-mcp==1.7.1` 的 `src/cad_deliver/standards.json`，版本钉死在 `lib/upstream.json`） |
 | `lib/mode.mjs` | — | 解析目录级 `.dsh-nx-mode`、全局 `~/.dsh/nx.json` 与 `--profile` 优先级，并输出 `profile_source` |
 | `examples/` | 4 个 journal | 体积自检、冒烟、零件、以及这个零件的 GB A3 工程图 |
 
@@ -305,7 +305,7 @@ OK  11.4s  -> part.verify.json
 
 **`deliver` —— 查其他产物。** 不需要 NX：把 STEP、PDF（PyMuPDF）、DXF（`ezdxf`）、DWG、原生模型存在性、
 review 报告和 GB 规则（`LEGACY_COMPAT` / `GB_T_TIER1` / `GEOMETRY_ONLY`）委托给钉死版本的
-`cad-deliver-mcp==1.2.0`（按 `NX_DELIVER_PYTHON` → `venv-solidworks` → `venv-nx` → `python` 顺序找解释器），
+`cad-deliver-mcp==1.7.1`（按 `NX_DELIVER_PYTHON` → `venv-solidworks` → `venv-nx` → `python` 顺序找解释器），
 并把 NX 独有的 STL 检查（`stl.parsed`、`stl.triangles`、`stl.bbox`）合并进 `delivery.json`。
 未装 `cad-deliver-mcp` 时**绝不静默降级**，写出 `verdict: "unknown"`（`cad_deliver.imported`）并以
 exit `2` 退出。完整检查项、退出码以及与 `cad-deliver-mcp` / `dsh-sw-cad` 的对照见 [`docs/delivery.md`](docs/delivery.md)。
@@ -444,6 +444,10 @@ CI 不需要 NX：移植后的源码按 3.6 / 3.10 / 3.12 三套语法解析；�
 探测对每种解释器的假安装都能报出正确的支持档位。
 
 ## 版本
+
+### 1.7.1
+
+钉版 `cad-deliver-mcp` 由 `1.2.0` 升至 `1.7.1`（PyPI 上 `1.2.0` 之后的下一版）：同步更新 `lib/upstream.json`（`validated: "2027-01-02"`）、`lib/deliver-upstream.mjs` 回退值、`lib/standards.json` 元数据、`docs/delivery.md`、`docs/upstream-install.md`、两份 README，以及 `test/deliver.test.mjs`、`test/antigravity-plugin.test.mjs`、`test/install-probe.ps1` 中的版本断言。委托契约（`--profile` / `--out` / `--quiet` 与 `verdict` / `checks` / `rules` / `not_checked` 字段）未变；`lib/standards.json` 键值未动（上游该文件自 `1.2.0` 起未改动）。
 
 ### 1.7.0
 

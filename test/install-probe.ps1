@@ -145,7 +145,7 @@ print(json.dumps({"installed": False}))
     $pipArgs = Get-Content -LiteralPath $PipMarker -Raw
     Assert-Contains $pipArgs "mcp>=2.2,<3" "Case 1 pip args (mcp)"
     Assert-Contains $pipArgs "pydantic>=2.12,<3" "Case 1 pip args (pydantic)"
-    Assert-Contains $pipArgs "cad-deliver-mcp==1.2.0" "Case 1 pip args (cad-deliver-mcp)"
+    Assert-Contains $pipArgs "cad-deliver-mcp==1.7.1" "Case 1 pip args (cad-deliver-mcp)"
     Assert-Contains $c1.Text "[4/5] NX_HOME" "Case 1 reached step 4"
     Assert-Contains $c1.Text "[5/5] Skill junctions" "Case 1 reached step 5"
     Assert-Contains $c1.Text "dsh-nx install complete" "Case 1 completed"

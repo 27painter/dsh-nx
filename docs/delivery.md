@@ -2,7 +2,7 @@
 
 `dsh-nx` 的交付检查拆成两条互补命令：
 
-- **`dsh-nx deliver`**（薄壳委托上游 + NX STL 扩展，不启动 NX）：对落盘文件委托给钉死版本的 PyPI 包 [`cad-deliver-mcp`](https://github.com/27painter/cad-deliver-mcp)（见 [`lib/upstream.json`](../lib/upstream.json)，当前 pin `1.2.0`）执行 STEP / PDF（PyMuPDF）/ DXF（`ezdxf`）/ DWG / 原生模型存在性 / review 报告与 GB 规则检查，并将 NX 独有的 STL 几何检查（`stl.parsed`、`stl.triangles`、`stl.bbox`）合并进同一份 `delivery.json`。
+- **`dsh-nx deliver`**（薄壳委托上游 + NX STL 扩展，不启动 NX）：对落盘文件委托给钉死版本的 PyPI 包 [`cad-deliver-mcp`](https://github.com/27painter/cad-deliver-mcp)（见 [`lib/upstream.json`](../lib/upstream.json)，当前 pin `1.7.1`）执行 STEP / PDF（PyMuPDF）/ DXF（`ezdxf`）/ DWG / 原生模型存在性 / review 报告与 GB 规则检查，并将 NX 独有的 STL 几何检查（`stl.parsed`、`stl.triangles`、`stl.bbox`）合并进同一份 `delivery.json`。
 - **`dsh-nx verify`**（在批处理 NX 内通过 NXOpen 运行）：打开二进制 `.prt`，实测体数、面数、边数、体积、质量与包围盒，并在 `verify --profile half` 时核对零件属性与命名表达式。
 
 ## 上游依赖与解释器解析顺序
@@ -11,10 +11,10 @@
 
 1. **`NX_DELIVER_PYTHON`**：若已设置，**仅使用该路径**（失败时不回退到其他环境，便于 CI 与故障定位）。
 2. **`<BaseDir>\venv-solidworks\Scripts\python.exe`**（已装 `dsh-sw-cad` 的机器可直接复用）。
-3. **`<BaseDir>\venv-nx\Scripts\python.exe`**（`install.ps1` 会检查/安装 `cad-deliver-mcp==1.2.0`）。
+3. **`<BaseDir>\venv-nx\Scripts\python.exe`**（`install.ps1` 会检查/安装 `cad-deliver-mcp==1.7.1`）。
 4. **`python`**（系统 PATH 上的 Python）。
 
-**缺包行为（绝不静默降级）**：如果上述环境中都找不到 `cad-deliver-mcp`（或 `NX_DELIVER_PYTHON` 不可用），`dsh-nx deliver` 仍会写出 `delivery.json`，标注 `verdict: "unknown"`、`counts.blocked: 1`、`blocked[0].id: "cad_deliver.imported"`、`upstream.available: false`，提示安装 `pip install cad-deliver-mcp==1.2.0` 并以 **exit `2`** 退出，绝不会悄悄回退成自写弱检查或报 `pass`。
+**缺包行为（绝不静默降级）**：如果上述环境中都找不到 `cad-deliver-mcp`（或 `NX_DELIVER_PYTHON` 不可用），`dsh-nx deliver` 仍会写出 `delivery.json`，标注 `verdict: "unknown"`、`counts.blocked: 1`、`blocked[0].id: "cad_deliver.imported"`、`upstream.available: false`，提示安装 `pip install cad-deliver-mcp==1.7.1` 并以 **exit `2`** 退出，绝不会悄悄回退成自写弱检查或报 `pass`。
 
 ## 退出码与三态判定（`deliver`）
 
@@ -38,7 +38,7 @@
 | `required.<kind>` | `--require` 声明的类型在合并后的交付中存在（`part` 同时兼容上游的 `.prt` `model`） | 错误 |
 | `delivery.empty` | 合并上游结果与 STL 后仍没有任何可识别文件 | 错误 |
 
-### 委托给 `cad-deliver-mcp==1.2.0` 的检查
+### 委托给 `cad-deliver-mcp==1.7.1` 的检查
 
 | 文件类型 | 主要检查项 | 缺解析器时 |
 |---|---|---|
@@ -49,14 +49,14 @@
 | 原生模型（`.prt`/`.sldprt` 等） | `model.header`（SolidWorks）、`model.unchecked`（提醒原生零件几何需走 `dsh-nx verify`） | — |
 | 评审报告（`*_review_report.json`） | `review.status`、`review.issues`、`review.checks`、`review.previews`、`review.outputs`、`review.previews_on_disk`、`review.manual`、`review.score` | — |
 
-### `1.2.0` 新增与修正行为
+### `1.7.1` 相对 `1.2.0` 的变化（与 `dsh-nx deliver` 委托契约相关）
 
-相对 `1.0.1`，`cad-deliver-mcp==1.2.0` 在 `deliver`（尤其是图纸文字层 `--profile half`）中带来四项变化：
+PyPI 上 `1.2.0` 之后的下一版是 `1.7.1`（`1.3.0`–`1.7.0` 未发布到 PyPI）。`dsh-nx` 只依赖 `cad_deliver.cli --profile <normal|half> --out <file> --quiet` 与 `delivery.json` 中的 `verdict` / `files[].checks` / `rules` / `not_checked` / `rule_profile` / `delivery_mode`，这些字段与退出码语义在 `1.7.1` 中未变；测试 `test/deliver.test.mjs` 已针对 `1.7.1` 实跑通过。上游新增能力（`dsh-nx` 暂未透传）：
 
-- **材料按字段抽取**：`材料：Q345` 与无关的 `数量 20 件` 并存时必报 `standards.material_table`；没有材料字段时，`比例 1:45` 等正文数字不再误命中牌号。
-- **可选声明**：`standards.heat_treatment`、`standards.surface_treatment`、`standards.general_tolerance` 缺席时告警不罚；一旦出现则必须在标准表内。
-- **带直径前缀的单公差配合**：配合表支持 `φ40H7` 这类单公差写法。
-- **两档都写 `not_checked`**：`normal` 与 `half` 两档的 `delivery.json` 均写入 `not_checked` 字段，不再留空。
+- **结构化修复计划（`1.7.0`）**：`drawing.units` 等规则带 `fix_plan`；`--fix-dry-run` 只输出计划，`--apply-fixes` / `--fix-out-dir` 仅改副本并自动复验。`1.7.1` 移除了 `gb.title_block` 伪造的 `"TBD"` `set_attrib` 操作，顶层 `verdict` 仍绑定原文件。
+- **`confidence` 维度（`1.7.0`）**：`delivery.json` 增加 `confidence: {measured, inferred}` 统计，`gb.dim_text` 中按比例推算的判定标 `inferred`，不改变 verdict 语义。
+- **报告格式与门禁（`1.4.1`–`1.6.0`）**：多格式输出（SARIF / GitHub / JUnit）、waivers、baseline、外部规则、delivery spec 与 in-toto 证明；`1.7.1` 把崩溃文件计入 `counts.failures` 并在各格式中以 `E_FILE_CRASHED` 呈现。
+- **`1.2.0` 的四项图纸文字行为保留**：材料按字段抽取、`heat_treatment`/`surface_treatment`/`general_tolerance` 可选声明、`φ40H7` 单公差配合、两档均写 `not_checked`。
 
 ## 外部库件（标准件 / 重用库 `.prt`）的检查边界
 
@@ -67,7 +67,7 @@
 
 ## 与 `cad-deliver-mcp` / `dsh-sw-cad` 能力对照
 
-| 检查能力 | `dsh-nx`（C 批委托后） | `cad-deliver-mcp==1.2.0`（`dsh-sw-cad`） |
+| 检查能力 | `dsh-nx`（C 批委托后） | `cad-deliver-mcp==1.7.1`（`dsh-sw-cad`） |
 |---|---|---|
 | STEP / PDF（PyMuPDF）/ DXF（8+ 项）/ DWG / review 报告 / GB 规则 | ✅（`deliver` 委托上游） | ✅ |
 | **STL 三角形与包围盒** | ✅（`deliver` NX 扩展） | ❌ |
@@ -76,7 +76,7 @@
 
 ## 零件 `half` 与图纸 `half` 模式（取值表出处与口径统一）
 
-- **取值表出处**：[`lib/standards.json`](../lib/standards.json) 镜像自 PyPI 上游 [`cad-deliver-mcp`](https://github.com/27painter/cad-deliver-mcp) 固定版本 **`1.2.0`** 包内的 `src/cad_deliver/standards.json`（版本钉死在 [`lib/upstream.json`](../lib/upstream.json) 的 `cadDeliver` 字段）。取值表内容与 `1.2.0` 包内文件一致，升钉仅更新 `_comment` 与 `_source` 元数据，未改动任何判定键值。
+- **取值表出处**：[`lib/standards.json`](../lib/standards.json) 镜像自 PyPI 上游 [`cad-deliver-mcp`](https://github.com/27painter/cad-deliver-mcp) 固定版本 **`1.7.1`** 包内的 `src/cad_deliver/standards.json`（版本钉死在 [`lib/upstream.json`](../lib/upstream.json) 的 `cadDeliver` 字段）。取值表内容与 `1.7.1` 包内文件一致（该文件自 `1.2.0` 起未改动），升钉仅更新 `_comment` 与 `_source` 元数据，未改动任何判定键值。
 - **目录级模式绑定与来源追溯（`.dsh-nx-mode`）**：
   - 优先级：`--profile` 参数 > `<目标目录>/.dsh-nx-mode`（`verify` 取 `.prt` 所在目录；`deliver` 取目标目录）> `~/.dsh/nx.json` > `normal`。
   - `.dsh-nx-mode` 为单行文本，仅接受 `normal` 或 `half`；非法值或多目标目录冲突会直接报错（`deliver` 退出 `3`、`verify` 与 `mode` 退出 `2`，与参数/用法错误同口径，不写报告也不启动 NX），不猜测不回退。
@@ -113,8 +113,8 @@
   "upstream": {
     "available": true,
     "package": "cad-deliver-mcp",
-    "pinned": "1.2.0",
-    "version": "1.2.0",
+    "pinned": "1.7.1",
+    "version": "1.7.1",
     "python": "D:\\cad-agents\\venv-solidworks\\Scripts\\python.exe",
     "source": "venv-solidworks",
     "rule_profile": "LEGACY_COMPAT",
